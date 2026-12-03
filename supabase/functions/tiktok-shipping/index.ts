@@ -18,7 +18,7 @@ Deno.serve(async(req:Request)=>{
  const app=env("TIKTOK_APP_KEY"),secret=env("TIKTOK_APP_SECRET"),shop=env("PAIRS_SHOP_CIPHER");
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
  if(input.action==="login_start"){
- const serviceId=env("TIKTOK_SHIPPING_SERVICE_ID")||"7714872866633910030";
+ const serviceId="7703960614863128333";
  if(!serviceId)return reply({error:"TikTok sign-in is not configured: service ID required"},503);
  if(typeof input.challenge!=="string"||! /^[a-f0-9]{64}$/.test(input.challenge))return reply({error:"Invalid login challenge"},400);
  const state="shipping."+await seal({kind:"state",challenge:input.challenge,exp:Date.now()+600000});
