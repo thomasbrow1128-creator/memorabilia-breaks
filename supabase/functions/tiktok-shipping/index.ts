@@ -82,6 +82,16 @@ Deno.serve(async(req:Request)=>{
  if(vals.some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0.01||v>999999))return reply({error:"Enter valid dimensions and weight"},400);
  path="/fulfillment/202309/orders/"+input.order_id+"/shipping_services/query";
  payload={dimension:{length:input.length.toFixed(2),width:input.width.toFixed(2),height:input.height.toFixed(2),unit:"INCH"},weight:{value:input.weight.toFixed(2),unit:"POUND"}};
+ stage="Rate order detail lookup";
+ const detailPath="/order/202507/orders",detailQuery:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),ids:input.order_id};
+ detailQuery.sign=await signed(detailPath,detailQuery,"",secret);
+ const dr=await fetch("https://open-api.tiktokglobalshop.com"+detailPath+"?"+new URLSearchParams(detailQuery),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});
+ const dd=await dr.json();const order=Array.isArray(dd.data?.orders)?dd.data.orders.find((o:any)=>String(o.id)===input.order_id):null;
+ if(!dr.ok||String(dd.code)!=="0"||!order)return reply({error:"Unable to verify order details for shipping rates",code:dd.code},502);
+ if(validId(order.warehouse_id))payload.warehouse_id=order.warehouse_id;
+ const lineIds=Array.isArray(order.line_items)?[...new Set(order.line_items.map((i:any)=>i.id).filter(validId))]:[];
+ if(lineIds.length)payload.order_line_item_ids=lineIds;
+ 
  }else if(input.action==="label"){
  if(!validId(input.package_id))return reply({error:"Invalid package ID"},400);
  path="/fulfillment/202309/packages/"+input.package_id+"/shipping_documents";method="GET";
@@ -101,7 +111,7 @@ Deno.serve(async(req:Request)=>{
  if(!r.ok||result.code!==0)return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
  const data=result.data||{};
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
- if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days}));return reply({ok:true,services,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")==="true"});}
+ if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days,shipping_provider_name:v.shipping_provider_name,is_default:v.is_default===true,shipping_fee:v.shipping_fee}));console.info("Eligible shipping services returned",services.length);return reply({ok:true,services,service_count:services.length,warehouse_used:!!payload.warehouse_id,line_item_count:Array.isArray(payload.order_line_item_ids)?payload.order_line_item_ids.length:0,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")==="true"});}
  if(input.action==="label")return reply({ok:true,doc_url:data.doc_url,tracking_number:data.tracking_number});
  const rows=Array.isArray(data.orders)?data.orders:[];
  const ids=rows.map((o:any)=>String(o.id)).filter(validId);
