@@ -25,6 +25,7 @@ Deno.serve(async(req:Request)=>{
  return reply({ok:true,url:"https://services.tiktokshops.us/open/authorize?"+new URLSearchParams({service_id:serviceId,state})});
  }
  if(input.action==="login_finish"){
+ stage="OAuth state verification";
  const state=typeof input.state==="string"&&input.state.startsWith("shipping.")?await unseal(input.state.slice(9)):null;
  if(!state||state.kind!=="state"||typeof input.verifier!=="string"||input.verifier.length!==64||state.challenge!==hex(await crypto.subtle.digest("SHA-256",enc.encode(input.verifier)))||typeof input.code!=="string"||input.code.length>2048)return reply({error:"Invalid or expired sign-in attempt"},401);
  stage="TikTok token exchange";
@@ -77,9 +78,8 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="label"){q.document_type="SHIPPING_LABEL";q.document_size="A6";}
  if(input.action==="orders"&&typeof input.page_token==="string"&&input.page_token.length<4096&&input.page_token)q.page_token=input.page_token;
  const body=method==="POST"?JSON.stringify(payload):"";
- const raw=secret+path+Object.keys(q).sort().map(k=>k+q[k]).join("")+body+secret;
- const enc=new TextEncoder();const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- q.sign=Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(raw)))).map(b=>b.toString(16).padStart(2,"0")).join("");
+ stage="Shipping request signature";
+ q.sign=await signed(path,q,body,secret);
  stage="TikTok shipping API request";
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
