@@ -103,6 +103,20 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
  if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days}));return reply({ok:true,services,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")==="true"});}
  if(input.action==="label")return reply({ok:true,doc_url:data.doc_url,tracking_number:data.tracking_number});
- return reply({ok:true,orders:(data.orders||[]).map((o:any)=>({id:o.id,status:o.status,buyer_user_id:o.buyer_user_id,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id}))})),next_page_token:data.next_page_token||"",total_count:data.total_count});
+ const rows=Array.isArray(data.orders)?data.orders:[];
+ const ids=rows.map((o:any)=>String(o.id)).filter(validId);
+ const detail=new Map<string,any>();
+ if(ids.length){
+ try{const path="/order/202507/orders",q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),ids:ids.join(",")};q.sign=await signed(path,q,"",secret);
+ const dr=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});const dd=await dr.json();if(dr.ok&&String(dd.code)==="0"&&Array.isArray(dd.data?.orders))for(const o of dd.data.orders)if(ids.includes(String(o.id)))detail.set(String(o.id),o);
+ }catch{console.warn("Shipping order detail unavailable");}
+ }
+ const norm=(v:unknown)=>typeof v==="string"?v.trim().replace(/^@/,"").toLowerCase():"";
+ const names=new Map<string,Set<string>>();
+ if(ids.length){try{const er=await fetch(url+"/rest/v1/entries?"+new URLSearchParams({select:"order_id,username",order_id:"in.("+ids.join(",")+")"}),{headers:dbHeaders});if(er.ok)for(const e of await er.json()){if(!names.has(e.order_id))names.set(e.order_id,new Set());if(norm(e.username))names.get(e.order_id)!.add(norm(e.username));}}catch{console.warn("Shipping board lookup unavailable");}}
+ const mapped=rows.map((o:any)=>{const d=detail.get(String(o.id))||{};const username=norm(d.buyer_username||d.buyer_nickname||o.buyer_username||o.buyer_nickname);const boardNames=[...(names.get(String(o.id))||[])];return {id:o.id,status:o.status,buyer_user_id:d.buyer_user_id||o.buyer_user_id,username,board_names:boardNames,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id})),wins:[] as any[]};});
+ let winners:any[]=[];try{const wr=await fetch(url+"/rest/v1/wins?select=id,username,item,team,won_at,tracking&order=won_at.desc&limit=1000",{headers:dbHeaders});if(wr.ok)winners=await wr.json();}catch{console.warn("Shipping winners lookup unavailable");}
+ for(const o of mapped){const name=o.username||(o.board_names.length===1?o.board_names[0]:"");o.wins=name?winners.filter(w=>norm(w.username)===name&&!w.tracking).map(w=>({id:w.id,item:w.item,team:w.team,won_at:w.won_at})):[];}
+ return reply({ok:true,orders:mapped,next_page_token:data.next_page_token||"",total_count:data.total_count,winners:winners.filter(w=>!w.tracking).map(w=>({username:w.username,item:w.item,team:w.team,won_at:w.won_at}))});
  }catch(e){const kind=e instanceof Error?e.name:"UnknownError";console.error("Shipping failure",stage,kind);return reply({error:"Shipping request failed at "+stage+" ("+kind+")"},500);}
 });
