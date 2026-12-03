@@ -2181,7 +2181,9 @@ async function addUser(targetId, rawName, fromTile) {
 
   let saved = null;
   try {
-    saved = await sbAddEntry(username, targetId);
+    saved = giveawayBoardOf(targetId) === "pairs"
+      ? await sbPairInventoryAction("assign", {username, target: targetId})
+      : await sbAddEntry(username, targetId);
   } catch (err) {
     note.textContent = err.message;
     return;
@@ -2617,7 +2619,10 @@ function renderEntries() {
     del.textContent = "Delete";
     del.title = "Remove only this name";
     del.addEventListener("click", async function () {
-      try { await sbRemoveEntry(e.id); } catch (err) { return; }
+      try {
+        if (giveawayBoardOf(e.target) === "pairs") await sbPairInventoryAction("clear", {id: e.id, target: e.target});
+        else await sbRemoveEntry(e.id);
+      } catch (err) { alert(err.message); return; }
       entries = entries.filter(function (x) { return x.id !== e.id; });
       refreshBoards();
       renderEntries();
@@ -4484,4 +4489,17 @@ async function renderInventory() {
   }
 
   host.appendChild(outHead);
+}
+
+// Privileged pair mutations are handled server-side; no public-key fallback.
+async function sbPairInventoryAction(action, payload) {
+  const session = sbSession();
+  if (!session) throw new Error("Sign in before changing TikTok pair inventory.");
+  const response = await fetch(SB_URL + "/functions/v1/pairs-inventory", {
+    method: "POST", headers: {apikey: SB_KEY, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json"},
+    body: JSON.stringify({action, ...payload})
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw new Error(result.error || "Pair inventory sync failed (" + response.status + ")");
+  return result.entry || null;
 }
