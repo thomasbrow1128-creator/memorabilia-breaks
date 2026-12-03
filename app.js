@@ -1021,7 +1021,11 @@ function buildTile(t) {
     const where = e.target;
     closePanel();
     try {
-      await sbRemoveEntry(e.id);
+      if (giveawayBoardOf(e.target) === "pairs") {
+        await sbPairInventoryAction("clear", {id: e.id, target: e.target});
+      } else {
+        await sbRemoveEntry(e.id);
+      }
     } catch (err) {
       $("saved").textContent = "Could not clear that box: " + err.message;
       return;
@@ -2378,7 +2382,11 @@ async function resetBoard(boardId) {
   const stuck = [];
   for (let i = 0; i < doomed.length; i++) {
     try {
-      await boardFreeTarget(doomed[i].target);
+      if (giveawayBoardOf(doomed[i].target) === "pairs") {
+        await sbPairInventoryAction("clear", {id: doomed[i].id, target: doomed[i].target});
+      } else {
+        await boardFreeTarget(doomed[i].target);
+      }
     } catch (err) {
       stuck.push(doomed[i].target + " (" + err.message + ")");
     }
