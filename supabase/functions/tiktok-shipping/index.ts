@@ -35,8 +35,11 @@ Deno.serve(async(req:Request)=>{
  const t=await tr.json();const access=t.data?.access_token;
  if(!tr.ok||String(t.code)!=="0"||typeof access!=="string"||!access){
  const code=typeof t.code==="number"||typeof t.code==="string"&&/^\d{1,12}$/.test(t.code)?String(t.code):"unknown";
- console.warn("TikTok token exchange rejected",tr.status,code);
- return reply({error:"TikTok token exchange rejected (TikTok code "+code+", HTTP "+tr.status+")",code},401);
+ const msg=typeof t.message==="string"?t.message.toLowerCase():"";
+ const reason=/app.?secret|secret.*invalid/.test(msg)?"App secret rejected":/app.?key|app.*not found/.test(msg)?"App key rejected":/auth.?code|authorization code/.test(msg)?"Authorization code rejected":/grant.?type/.test(msg)?"Grant type rejected":/inactive|disabled/.test(msg)?"App or authorization inactive":/permission|denied/.test(msg)?"Permission denied":/region/.test(msg)?"Region mismatch":"TikTok did not provide a recognized reason";
+ const requestId=typeof t.request_id==="string"&&/^[A-Za-z0-9_-]{8,80}$/.test(t.request_id)?t.request_id:"unavailable";
+ console.warn("TikTok token exchange rejected",tr.status,code,reason,requestId);
+ return reply({error:reason+" (TikTok code "+code+", request ID "+requestId+")",code},401);
  }
  if(t.data.user_type===undefined||t.data.user_type===null||String(t.data.user_type)!=="0"){
  const type=typeof t.data.user_type==="number"||typeof t.data.user_type==="string"&&/^\d{1,2}$/.test(t.data.user_type)?String(t.data.user_type):"missing";
