@@ -11,6 +11,7 @@ const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"POST required"},405);
+ let stage="request parsing";
  try{
  const url=env("SUPABASE_URL"), anon=env("SUPABASE_ANON_KEY"), service=env("SUPABASE_SERVICE_ROLE_KEY");
  const input=await req.json();
@@ -26,19 +27,27 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="login_finish"){
  const state=typeof input.state==="string"&&input.state.startsWith("shipping.")?await unseal(input.state.slice(9)):null;
  if(!state||state.kind!=="state"||typeof input.verifier!=="string"||input.verifier.length!==64||state.challenge!==hex(await crypto.subtle.digest("SHA-256",enc.encode(input.verifier)))||typeof input.code!=="string"||input.code.length>2048)return reply({error:"Invalid or expired sign-in attempt"},401);
- const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}),{redirect:"error"});
+ stage="TikTok token exchange";
+ const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}),{method:"GET",redirect:"manual"});
+ if(tr.status>=300&&tr.status<400)return reply({error:"TikTok token endpoint redirected; authorization cannot safely continue",upstream_status:tr.status},502);
+ stage="TikTok token response";
  const t=await tr.json();const access=t.data?.access_token;
  if(!tr.ok||t.code!==0||!access||Number(t.data.user_type)!==0)return reply({error:"TikTok seller authorization failed",code:t.code},401);
  const path="/authorization/202309/shops",q:Record<string,string>={app_key:app,timestamp:String(Math.floor(Date.now()/1000))};
+ stage="Shop verification signature";
  q.sign=await signed(path,q,"",secret);
+ stage="TikTok authorized shop lookup";
  const sr=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":access,"Content-Type":"application/json"}});
+ stage="TikTok shop response";
  const sd=await sr.json();
  if(!sr.ok||sd.code!==0||!sd.data?.shops?.some((v:any)=>v.cipher===shop))return reply({error:"This TikTok account is not authorized for the configured shop"},403);
+ stage="Shipping session creation";
  return reply({ok:true,session:await seal({kind:"seller",access,shop,exp:Math.min(Date.now()+3600000,Number(t.data.access_token_expire_in)*1000||Date.now()+3600000)})});
  }
  if(!["orders","rates","label","eligible","purchase","history"].includes(input.action))return reply({error:"Unsupported action"},400);
  const session=await unseal(input.session);
  if(!session||session.kind!=="seller"||session.shop!==shop||typeof session.access!=="string")return reply({error:"Sign in with TikTok required"},401);
+ stage="Shipping operation";
  const token=session.access;
  const dbHeaders={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
  if(input.action==="history"){const hr=await fetch(url+"/rest/v1/shipping_purchase_history?select=order_id,service_id,status,package_id,request_id,created_at&order=created_at.desc&limit=100",{headers:dbHeaders});if(!hr.ok)return reply({error:"History unavailable"},502);return reply({ok:true,history:await hr.json()});}
@@ -71,7 +80,9 @@ Deno.serve(async(req:Request)=>{
  const raw=secret+path+Object.keys(q).sort().map(k=>k+q[k]).join("")+body+secret;
  const enc=new TextEncoder();const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  q.sign=Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(raw)))).map(b=>b.toString(16).padStart(2,"0")).join("");
+ stage="TikTok shipping API request";
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
+ stage="TikTok shipping API response";
  const result=await r.json();
  if(input.action==="purchase"){const success=r.ok&&result.code===0;const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success)return reply({ok:true,package_id:pkg,request_id:result.request_id});}
  if(!r.ok||result.code!==0)return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
@@ -80,5 +91,5 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days}));return reply({ok:true,services,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")==="true"});}
  if(input.action==="label")return reply({ok:true,doc_url:data.doc_url,tracking_number:data.tracking_number});
  return reply({ok:true,orders:(data.orders||[]).map((o:any)=>({id:o.id,status:o.status,buyer_user_id:o.buyer_user_id,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id}))})),next_page_token:data.next_page_token||"",total_count:data.total_count});
- }catch{return reply({error:"Shipping request failed"},500);}
+ }catch(e){const kind=e instanceof Error?e.name:"UnknownError";console.error("Shipping failure",stage,kind);return reply({error:"Shipping request failed at "+stage+" ("+kind+")"},500);}
 });
