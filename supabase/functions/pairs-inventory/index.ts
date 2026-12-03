@@ -2,7 +2,7 @@ const SB_URL = Deno.env.get("SB_URL")!;
 const SB_KEY = Deno.env.get("SB_KEY")!;
 const APP_KEY = Deno.env.get("TIKTOK_APP_KEY")!;
 const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
-const SHOP_CIPHER = Deno.env.get("TIKTOK_SHOP_CIPHER")!;
+const SHOP_CIPHER = Deno.env.get("PAIRS_SHOP_CIPHER")!;
 const OPERATOR_ID = Deno.env.get("PAIRS_OPERATOR_ID")!;
 
 const LIVE = true;
@@ -69,7 +69,8 @@ function findSku(target: string) {
 async function database(
   path: string,
   method = "GET",
-  body?: unknown
+  body?: unknown,
+  prefer = "return=representation"
 ) {
   const response = await fetch(
     SB_URL + "/rest/v1/" + path,
@@ -77,7 +78,7 @@ async function database(
       method,
       headers: {
         ...SB_HEADERS,
-        Prefer: "return=representation"
+        Prefer: prefer
       },
       ...(body === undefined
         ? {}
@@ -328,6 +329,36 @@ async function getEntries(target: string) {
   );
 }
 
+
+// Daily operator sessions. PIN and signing key are server secrets only.
+const PIN = Deno.env.get("PAIRS_OPERATOR_PIN") || "";
+const SESSION_SECRET = Deno.env.get("PAIRS_SESSION_SECRET") || "";
+const enc = new TextEncoder();
+async function sessionKey() {
+  if (!/^\d{4}$/.test(PIN) || SESSION_SECRET.length < 32) throw new Error("PIN authorization not configured");
+  return crypto.subtle.importKey("raw", enc.encode("pairs-v1:"+SESSION_SECRET+":"+PIN), {name:"HMAC",hash:"SHA-256"}, false, ["sign","verify"]);
+}
+function hex(bytes: ArrayBuffer) { return Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,"0")).join(""); }
+async function unlock(pin: unknown) {
+  const key = await sessionKey();
+  const allowed = await database("rpc/pairs_pin_attempt", "POST", {});
+  if (allowed !== true) return json({error:"Too many PIN attempts. Contact the operator."},429);
+  if (typeof pin !== "string" || !/^\d{4}$/.test(pin)) return json({error:"Incorrect PIN"},401);
+  const expected = await crypto.subtle.sign("HMAC",key,enc.encode("pin:"+PIN));
+  if (!(await crypto.subtle.verify("HMAC",key,expected,enc.encode("pin:"+pin)))) return json({error:"Incorrect PIN"},401);
+  const expires = Date.now()+86400000;
+  const payload = String(expires)+"."+crypto.randomUUID();
+  const signature = hex(await crypto.subtle.sign("HMAC",key,enc.encode("session:"+payload)));
+  return json({ok:true,session:payload+"."+signature,expires});
+}
+async function validPinSession(value: unknown) {
+  if (typeof value !== "string" || !/^\d{13}\.[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(value)) return false;
+  const [expiry,nonce,signature] = value.split(".");
+  if (Number(expiry)<=Date.now() || Number(expiry)>Date.now()+86400000) return false;
+  const bytes = Uint8Array.from(signature.match(/../g)!, b=>parseInt(b,16));
+  return crypto.subtle.verify("HMAC",await sessionKey(),bytes,enc.encode("session:"+expiry+"."+nonce));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS });
@@ -338,7 +369,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    if (!(await authorize(req))) {
+    const body = await req.json();
+    if (body.action === "unlock") return await unlock(body.pin);
+    if (!(await validPinSession(body.session)) && !(await authorize(req))) {
       return json({ error: "Unauthorized" }, 401);
     }
 
@@ -346,11 +379,9 @@ Deno.serve(async (req) => {
       throw new Error("TikTok credentials missing");
     }
 
-    const body = await req.json();
     const action = body.action;
-    const target = String(body.target || "");
-
-    const { pair, skuId } = findSku(target);
+    const { pair, skuId } = findSku(String(body.target || ""));
+    const target = pair;
     const token = await getToken();
 
     // Read-only inspection. No inventory changes.
@@ -443,19 +474,69 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Explicit operator reset, including completed TikTok orders.
-    if (action === "clear" || action === "reset") {
-      const entries = await getEntries(target);
-      const selected = action === "reset" ? entries : entries.filter((row:any) => String(row.id) === String(body.id));
-      if (!selected.length) return json({error:"Board entry not found; stock unchanged"},404);
-      const remaining = entries.filter((row:any) => !selected.some((x:any)=>x.id===row.id));
-      await database("box_clears","POST",{target});
-      for (const entry of selected) await database("entries?id=eq."+encodeURIComponent(String(entry.id)),"DELETE");
-      if (!remaining.length && !(await getEntries(target)).length) {
-        try { await updateInventory(token,skuId,1); }
-        catch(error) { throw new Error("Board cleared but TikTok restock failed. Check Seller Center for "+pair); }
+    // INDIVIDUAL REMOVAL
+    if (action === "clear") {
+      if (!body.id) {
+        return json({ error: "Entry ID required" }, 400);
       }
-      return json({ok:true,pair,restocked:!remaining.length});
+
+      const entries = await getEntries(target);
+
+      const entry = entries.find(
+        (row: any) => String(row.id) === String(body.id)
+      );
+
+      if (!entry) {
+        return json({
+          error: "Board entry not found"
+        }, 404);
+      }
+
+      // Do not automatically restock TikTok-paid orders.
+      if (entry.order_id) {
+        return json({
+          error:
+            "TikTok order entry. Review the order " +
+            "before restocking."
+        }, 409);
+      }
+
+      await database(
+        "box_clears?on_conflict=target",
+        "POST",
+        { target, cleared_at: new Date().toISOString() },
+        "resolution=merge-duplicates,return=representation"
+      );
+
+      await database(
+        "entries?id=eq." +
+          encodeURIComponent(String(body.id)),
+        "DELETE"
+      );
+
+      const empty = (await getEntries(target)).length === 0;
+      if (empty) {
+        try {
+          await updateInventory(token, skuId, 1);
+        } catch (error) {
+          console.error(
+            "RECONCILIATION REQUIRED",
+            pair,
+            "Board cleared but restock failed"
+          );
+
+          throw new Error(
+            "Board cleared but TikTok restock failed. " +
+            "Check Seller Center."
+          );
+        }
+      }
+
+      return json({
+        ok: true,
+        pair,
+        restocked: empty
+      });
     }
 
     return json({ error: "Invalid action" }, 400);
