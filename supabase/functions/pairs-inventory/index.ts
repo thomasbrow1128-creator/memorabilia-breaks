@@ -1,5 +1,5 @@
-const SB_URL = Deno.env.get("SB_URL")!;
-const SB_KEY = Deno.env.get("SB_KEY")!;
+const SB_URL = Deno.env.get("SUPABASE_URL")!;
+const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const APP_KEY = Deno.env.get("TIKTOK_APP_KEY")!;
 const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
 const SHOP_CIPHER = Deno.env.get("PAIRS_SHOP_CIPHER")!;
