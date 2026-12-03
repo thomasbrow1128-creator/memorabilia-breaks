@@ -1021,7 +1021,8 @@ function buildTile(t) {
     const where = e.target;
     closePanel();
     try {
-      await sbRemoveEntry(e.id);
+      if (giveawayBoardOf(e.target) === "pairs") await pairStockAction("clear",{id:e.id,target:e.target});
+      else await sbRemoveEntry(e.id);
     } catch (err) {
       $("saved").textContent = "Could not clear that box: " + err.message;
       return;
@@ -2181,7 +2182,7 @@ async function addUser(targetId, rawName, fromTile) {
 
   let saved = null;
   try {
-    saved = await sbAddEntry(username, targetId);
+    saved = giveawayBoardOf(targetId) === "pairs" ? await pairStockAction("assign",{username,target:targetId}) : await sbAddEntry(username,targetId);
   } catch (err) {
     note.textContent = err.message;
     return;
@@ -2618,7 +2619,8 @@ function renderEntries() {
     del.title = "Remove only this name";
     del.addEventListener("click", async function () {
       try {
-        await sbRemoveEntry(e.id);
+        if (giveawayBoardOf(e.target) === "pairs") await pairStockAction("clear",{id:e.id,target:e.target});
+        else await sbRemoveEntry(e.id);
       } catch (err) { alert(err.message); return; }
       entries = entries.filter(function (x) { return x.id !== e.id; });
       refreshBoards();
@@ -4486,4 +4488,46 @@ async function renderInventory() {
   }
 
   host.appendChild(outHead);
+}
+
+const PAIR_SESSION_KEY = "mb-pairs-daily-session";
+let pairUnlockPending = null;
+function pairStoredSession() {
+  try { const s=JSON.parse(localStorage.getItem(PAIR_SESSION_KEY)); return s && s.expires>Date.now() ? s.session : null; } catch (_) { return null; }
+}
+async function pairRequest(body) {
+  const response=await fetch(SB_URL+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return {status:response.status,data:await response.json().catch(()=>({}))};
+}
+function pairUnlock() {
+  if(pairUnlockPending) return pairUnlockPending;
+  pairUnlockPending=new Promise((resolve,reject)=>{
+    const d=document.createElement("dialog");
+    d.style.cssText="max-width:340px;width:90%;padding:24px;border-radius:12px;background:#181818;color:white";
+    d.innerHTML='<form><h2>Unlock pair inventory</h2><p>Enter your PIN once every 24 hours.</p><input aria-label="Operator PIN" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"><p role="alert"></p><button type="submit">Unlock</button> <button type="button">Cancel</button></form>';
+    document.body.appendChild(d);
+    const form=d.querySelector("form");
+    function finish(err,session){d.close();d.remove();if(err)reject(err);else resolve(session);}
+    d.addEventListener("cancel",e=>{e.preventDefault();finish(new Error("Cancelled"));});
+    form.querySelector('button[type="button"]').onclick=()=>finish(new Error("Cancelled"));
+    form.onsubmit=async e=>{
+      e.preventDefault();const b=form.querySelector('button[type="submit"]');b.disabled=true;
+      try{
+        const result=await pairRequest({action:"unlock",pin:form.elements.pin.value});
+        form.elements.pin.value="";
+        if(!result.data.ok)throw new Error(result.data.error||"PIN unlock failed");
+        localStorage.setItem(PAIR_SESSION_KEY,JSON.stringify({session:result.data.session,expires:result.data.expires}));
+        finish(null,result.data.session);
+      }catch(err){form.querySelector('[role="alert"]').textContent=err.message;b.disabled=false;}
+    };
+    d.showModal();
+  }).finally(()=>{pairUnlockPending=null;});
+  return pairUnlockPending;
+}
+async function pairStockAction(action,payload){
+  let session=pairStoredSession()||await pairUnlock();
+  let r=await pairRequest({action,...payload,session});
+  if(r.status===401){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await pairRequest({action,...payload,session});}
+  if(!r.data.ok){if(r.status>=500){try{await loadEntries();}catch(_){}}throw new Error(r.data.error||"Inventory sync failed ("+r.status+")");}
+  return r.data.entry||null;
 }
