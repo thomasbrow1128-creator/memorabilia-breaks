@@ -5,7 +5,7 @@ const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
 const SHOP_CIPHER = Deno.env.get("TIKTOK_SHOP_CIPHER")!;
 const OPERATOR_ID = Deno.env.get("PAIRS_OPERATOR_ID")!;
 
-const LIVE = false;
+const LIVE = true;
 
 const PRODUCT_ID = "1732906722534199414";
 const API_HOST = "https://open-api.tiktokglobalshop.com";
@@ -443,71 +443,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    // INDIVIDUAL REMOVAL
-    if (action === "clear") {
-      if (!body.id) {
-        return json({ error: "Entry ID required" }, 400);
-      }
-
+    // Explicit operator reset, including completed TikTok orders.
+    if (action === "clear" || action === "reset") {
       const entries = await getEntries(target);
-
-      const entry = entries.find(
-        (row: any) => String(row.id) === String(body.id)
-      );
-
-      if (!entry) {
-        return json({
-          error: "Board entry not found"
-        }, 404);
+      const selected = action === "reset" ? entries : entries.filter((row:any) => String(row.id) === String(body.id));
+      if (!selected.length) return json({error:"Board entry not found; stock unchanged"},404);
+      const remaining = entries.filter((row:any) => !selected.some((x:any)=>x.id===row.id));
+      await database("box_clears","POST",{target});
+      for (const entry of selected) await database("entries?id=eq."+encodeURIComponent(String(entry.id)),"DELETE");
+      if (!remaining.length && !(await getEntries(target)).length) {
+        try { await updateInventory(token,skuId,1); }
+        catch(error) { throw new Error("Board cleared but TikTok restock failed. Check Seller Center for "+pair); }
       }
-
-      // Do not automatically restock TikTok-paid orders.
-      if (entry.order_id) {
-        return json({
-          error:
-            "TikTok order entry. Review the order " +
-            "before restocking."
-        }, 409);
-      }
-
-      const remaining = entries.filter(
-        (row: any) => String(row.id) !== String(body.id)
-      );
-
-      await database(
-        "box_clears",
-        "POST",
-        { target }
-      );
-
-      await database(
-        "entries?id=eq." +
-          encodeURIComponent(String(body.id)),
-        "DELETE"
-      );
-
-      if (remaining.length === 0) {
-        try {
-          await updateInventory(token, skuId, 1);
-        } catch (error) {
-          console.error(
-            "RECONCILIATION REQUIRED",
-            pair,
-            "Board cleared but restock failed"
-          );
-
-          throw new Error(
-            "Board cleared but TikTok restock failed. " +
-            "Check Seller Center."
-          );
-        }
-      }
-
-      return json({
-        ok: true,
-        pair,
-        restocked: remaining.length === 0
-      });
+      return json({ok:true,pair,restocked:!remaining.length});
     }
 
     return json({ error: "Invalid action" }, 400);
