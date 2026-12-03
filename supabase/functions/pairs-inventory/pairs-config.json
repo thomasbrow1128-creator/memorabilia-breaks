@@ -1,0 +1,22 @@
+{
+  "product_id": "1732906722534199414",
+  "attribute": "TEAMS",
+  "skus": {
+    "Cowboys, Jags": "1732906711819063414",
+    "Chiefs, Cardinals": "1732906711819128950",
+    "Broncos, Saints": "1732906711819194486",
+    "Eagles, Panthers": "1732906711819260022",
+    "Vikings, Titans": "1732906711819325558",
+    "Packers, Falcons": "1732906711819391094",
+    "Seahawks, Chargers": "1732906711819456630",
+    "Bucs, Commanders": "1732906711819522166",
+    "Ravens, Rams": "1732906711819587702",
+    "Patriots, Browns": "1732906711819653238",
+    "49ers, Bears": "1732906711819718774",
+    "Lions, Raiders": "1732906711819784310",
+    "Bengals, Colts": "1732906711819849846",
+    "Bills, Jets": "1732906711819915382",
+    "Steelers, Texans": "1732906711819980918",
+    "Dolphins, Giants": "1732906711820046454"
+  }
+}
