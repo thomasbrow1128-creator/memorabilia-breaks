@@ -1,0 +1,525 @@
+const SB_URL = Deno.env.get("SB_URL")!;
+const SB_KEY = Deno.env.get("SB_KEY")!;
+const APP_KEY = Deno.env.get("TIKTOK_APP_KEY")!;
+const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
+const SHOP_CIPHER = Deno.env.get("TIKTOK_SHOP_CIPHER")!;
+const OPERATOR_ID = Deno.env.get("PAIRS_OPERATOR_ID")!;
+
+const LIVE = false;
+
+const PRODUCT_ID = "1732906722534199414";
+const API_HOST = "https://open-api.tiktokglobalshop.com";
+
+const SKUS: Record<string, string> = {
+  "Cowboys, Jags": "1732906711819063414",
+  "Chiefs, Cardinals": "1732906711819128950",
+  "Broncos, Saints": "1732906711819194486",
+  "Eagles, Panthers": "1732906711819260022",
+  "Vikings, Titans": "1732906711819325558",
+  "Packers, Falcons": "1732906711819391094",
+  "Seahawks, Chargers": "1732906711819456630",
+  "Bucs, Commanders": "1732906711819522166",
+  "Ravens, Rams": "1732906711819587702",
+  "Patriots, Browns": "1732906711819653238",
+  "49ers, Bears": "1732906711819718774",
+  "Lions, Raiders": "1732906711819784310",
+  "Bengals, Colts": "1732906711819849846",
+  "Bills, Jets": "1732906711819915382",
+  "Steelers, Texans": "1732906711819980918",
+  "Dolphins, Giants": "1732906711820046454"
+};
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+const SB_HEADERS = {
+  apikey: SB_KEY,
+  Authorization: "Bearer " + SB_KEY,
+  "Content-Type": "application/json"
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json"
+    }
+  });
+}
+
+function normalize(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function findSku(target: string) {
+  const pair = Object.keys(SKUS).find(
+    key => normalize(key) === normalize(target)
+  );
+
+  if (!pair) throw new Error("Unknown pair: " + target);
+
+  return { pair, skuId: SKUS[pair] };
+}
+
+async function database(
+  path: string,
+  method = "GET",
+  body?: unknown
+) {
+  const response = await fetch(
+    SB_URL + "/rest/v1/" + path,
+    {
+      method,
+      headers: {
+        ...SB_HEADERS,
+        Prefer: "return=representation"
+      },
+      ...(body === undefined
+        ? {}
+        : { body: JSON.stringify(body) })
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      "Database request failed: " + response.status
+    );
+  }
+
+  const raw = await response.text();
+  return raw ? JSON.parse(raw) : [];
+}
+
+async function authorize(req: Request) {
+  const authorization = req.headers.get("Authorization");
+
+  if (!authorization || !OPERATOR_ID) return false;
+
+  const response = await fetch(
+    SB_URL + "/auth/v1/user",
+    {
+      headers: {
+        apikey: SB_KEY,
+        Authorization: authorization
+      }
+    }
+  );
+
+  if (!response.ok) return false;
+
+  const user = await response.json();
+
+  return user.id === OPERATOR_ID &&
+    user.is_anonymous !== true;
+}
+
+async function getToken() {
+  const rows = await database(
+    "tiktok_auth?select=access_token&id=eq.1"
+  );
+
+  const token = rows?.[0]?.access_token;
+
+  if (!token) {
+    throw new Error("TikTok access token not found");
+  }
+
+  return token;
+}
+
+async function sign(message: string) {
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(APP_SECRET),
+    {
+      name: "HMAC",
+      hash: "SHA-256"
+    },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(message)
+  );
+
+  return Array.from(new Uint8Array(signature))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function tiktok(
+  path: string,
+  token: string,
+  body?: unknown
+) {
+  const params = new URLSearchParams({
+    app_key: APP_KEY,
+    shop_cipher: SHOP_CIPHER,
+    timestamp: String(Math.floor(Date.now() / 1000))
+  });
+
+  params.sort();
+
+  const joined = Array.from(params.entries())
+    .map(([key, value]) => key + value)
+    .join("");
+
+  const raw = body === undefined
+    ? ""
+    : JSON.stringify(body);
+
+  const signature = await sign(
+    APP_SECRET + path + joined + raw + APP_SECRET
+  );
+
+  const qs = Array.from(params.entries())
+    .map(([k, v]) => k + "=" + encodeURIComponent(v))
+    .join("&") + "&sign=" + signature;
+
+  const response = await fetch(
+    API_HOST + path + "?" + qs,
+    {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-tts-access-token": token
+      },
+      ...(body === undefined ? {} : { body: raw })
+    }
+  );
+
+  const result = await response.json();
+
+  if (
+    !response.ok ||
+    result.code !== 0 ||
+    result.data?.errors?.length
+  ) {
+    console.error(
+      "TikTok API error",
+      result.code,
+      result.message,
+      result.request_id
+    );
+
+    throw new Error(
+      "TikTok API error: " +
+      result.code + " " +
+      (result.message || "")
+    );
+  }
+
+  return result.data;
+}
+
+async function getInventory(
+  token: string,
+  skuId: string
+) {
+  const product = await tiktok(
+    "/product/202309/products/" + PRODUCT_ID,
+    token
+  );
+
+  const sku = product.skus?.find(
+    (item: any) => String(item.id) === skuId
+  );
+
+  if (!sku) {
+    throw new Error("TikTok SKU not found: " + skuId);
+  }
+
+  if (
+    !Array.isArray(sku.inventory) ||
+    sku.inventory.length !== 1
+  ) {
+    throw new Error(
+      "Expected exactly one inventory warehouse. " +
+      "Run the inspection action first."
+    );
+  }
+
+  const inventory = sku.inventory[0];
+
+  if (
+    !inventory.warehouse_id ||
+    !Number.isSafeInteger(inventory.quantity) ||
+    inventory.quantity < 0 ||
+    inventory.quantity > 1
+  ) {
+    throw new Error(
+      "Unexpected inventory quantity or warehouse"
+    );
+  }
+
+  return {
+    warehouseId: String(inventory.warehouse_id),
+    quantity: inventory.quantity
+  };
+}
+
+async function updateInventory(
+  token: string,
+  skuId: string,
+  quantity: number
+) {
+  const current = await getInventory(token, skuId);
+
+  if (current.quantity === quantity) {
+    return {
+      changed: false,
+      quantity
+    };
+  }
+
+  if (!LIVE) {
+    throw new Error(
+      "Live synchronization is disabled"
+    );
+  }
+
+  await tiktok(
+    "/product/202309/products/" +
+      PRODUCT_ID + "/inventory/update",
+    token,
+    {
+      skus: [
+        {
+          id: skuId,
+          inventory: [
+            {
+              warehouse_id: current.warehouseId,
+              quantity
+            }
+          ]
+        }
+      ]
+    }
+  );
+
+  const verified = await getInventory(token, skuId);
+
+  if (verified.quantity !== quantity) {
+    throw new Error(
+      "TikTok inventory verification failed"
+    );
+  }
+
+  return {
+    changed: true,
+    quantity: verified.quantity
+  };
+}
+
+async function getEntries(target: string) {
+  return database(
+    "entries?select=*&target=eq." +
+    encodeURIComponent(target)
+  );
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CORS });
+  }
+
+  if (req.method !== "POST") {
+    return json({ error: "POST required" }, 405);
+  }
+
+  try {
+    if (!(await authorize(req))) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+
+    if (!APP_KEY || !APP_SECRET || !SHOP_CIPHER) {
+      throw new Error("TikTok credentials missing");
+    }
+
+    const body = await req.json();
+    const action = body.action;
+    const target = String(body.target || "");
+
+    const { pair, skuId } = findSku(target);
+    const token = await getToken();
+
+    // Read-only inspection. No inventory changes.
+    if (action === "inspect") {
+      const product = await tiktok(
+        "/product/202309/products/" + PRODUCT_ID,
+        token
+      );
+
+      const sku = product.skus?.find(
+        (item: any) => String(item.id) === skuId
+      );
+
+      return json({
+        ok: true,
+        live: LIVE,
+        pair,
+        skuId,
+        inventory: sku?.inventory || null,
+        skuFields: Object.keys(sku || {})
+      });
+    }
+
+    if (!LIVE) {
+      return json({
+        error: "Live synchronization is disabled"
+      }, 409);
+    }
+
+    // MANUAL ASSIGNMENT
+    if (action === "assign") {
+      const username = String(
+        body.username || ""
+      ).trim();
+
+      if (!username || username.length > 300) {
+        return json({ error: "Invalid username" }, 400);
+      }
+
+      const existing = await getEntries(target);
+
+      if (existing.length) {
+        return json({
+          error: "This pair is already occupied"
+        }, 409);
+      }
+
+      const stock = await getInventory(token, skuId);
+
+      if (stock.quantity !== 1) {
+        return json({
+          error: "This TikTok variant is unavailable"
+        }, 409);
+      }
+
+      const reservation = await updateInventory(token, skuId, 0);
+      if (!reservation.changed || (await getEntries(target)).length) {
+        return json({error:"This pair is no longer available; TikTok purchase takes priority"},409);
+      }
+
+      try {
+        const rows = await database(
+          "entries",
+          "POST",
+          { username, target }
+        );
+
+        if (!rows[0]) {
+          throw new Error("Board entry not returned");
+        }
+
+        return json({
+          ok: true,
+          entry: rows[0],
+          pair,
+          quantity: 0
+        });
+
+      } catch (error) {
+        console.error(
+          "RECONCILIATION REQUIRED",
+          pair,
+          "Inventory updated but board save failed"
+        );
+
+        throw new Error(
+          "Inventory changed but board save failed. " +
+          "Check Seller Center before retrying."
+        );
+      }
+    }
+
+    // INDIVIDUAL REMOVAL
+    if (action === "clear") {
+      if (!body.id) {
+        return json({ error: "Entry ID required" }, 400);
+      }
+
+      const entries = await getEntries(target);
+
+      const entry = entries.find(
+        (row: any) => String(row.id) === String(body.id)
+      );
+
+      if (!entry) {
+        return json({
+          error: "Board entry not found"
+        }, 404);
+      }
+
+      // Do not automatically restock TikTok-paid orders.
+      if (entry.order_id) {
+        return json({
+          error:
+            "TikTok order entry. Review the order " +
+            "before restocking."
+        }, 409);
+      }
+
+      const remaining = entries.filter(
+        (row: any) => String(row.id) !== String(body.id)
+      );
+
+      await database(
+        "box_clears",
+        "POST",
+        { target }
+      );
+
+      await database(
+        "entries?id=eq." +
+          encodeURIComponent(String(body.id)),
+        "DELETE"
+      );
+
+      if (remaining.length === 0) {
+        try {
+          await updateInventory(token, skuId, 1);
+        } catch (error) {
+          console.error(
+            "RECONCILIATION REQUIRED",
+            pair,
+            "Board cleared but restock failed"
+          );
+
+          throw new Error(
+            "Board cleared but TikTok restock failed. " +
+            "Check Seller Center."
+          );
+        }
+      }
+
+      return json({
+        ok: true,
+        pair,
+        restocked: remaining.length === 0
+      });
+    }
+
+    return json({ error: "Invalid action" }, 400);
+
+  } catch (error) {
+    console.error(error);
+
+    return json({
+      ok: false,
+      error: error instanceof Error
+        ? error.message
+        : "Inventory synchronization failed"
+    }, 500);
+  }
+});
