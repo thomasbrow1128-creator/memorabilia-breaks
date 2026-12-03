@@ -17,16 +17,16 @@ Deno.serve(async(req:Request)=>{
  const app=env("TIKTOK_APP_KEY"),secret=env("TIKTOK_APP_SECRET"),shop=env("PAIRS_SHOP_CIPHER");
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
  if(input.action==="login_start"){
- const serviceId=env("TIKTOK_SHIPPING_SERVICE_ID");
+ const serviceId=env("TIKTOK_SHIPPING_SERVICE_ID")||"7714872866633910030";
  if(!serviceId)return reply({error:"TikTok sign-in is not configured: service ID required"},503);
  if(typeof input.challenge!=="string"||! /^[a-f0-9]{64}$/.test(input.challenge))return reply({error:"Invalid login challenge"},400);
- const state=await seal({kind:"state",challenge:input.challenge,exp:Date.now()+600000});
- return reply({ok:true,url:"https://services.us.tiktokshop.com/open/authorize?"+new URLSearchParams({service_id:serviceId,state})});
+ const state="shipping."+await seal({kind:"state",challenge:input.challenge,exp:Date.now()+600000});
+ return reply({ok:true,url:"https://services.tiktokshops.us/open/authorize?"+new URLSearchParams({service_id:serviceId,state})});
  }
  if(input.action==="login_finish"){
- const state=await unseal(input.state);
+ const state=typeof input.state==="string"&&input.state.startsWith("shipping.")?await unseal(input.state.slice(9)):null;
  if(!state||state.kind!=="state"||typeof input.verifier!=="string"||input.verifier.length!==64||state.challenge!==hex(await crypto.subtle.digest("SHA-256",enc.encode(input.verifier)))||typeof input.code!=="string"||input.code.length>2048)return reply({error:"Invalid or expired sign-in attempt"},401);
- const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}));
+ const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}),{redirect:"error"});
  const t=await tr.json();const access=t.data?.access_token;
  if(!tr.ok||t.code!==0||!access||Number(t.data.user_type)!==0)return reply({error:"TikTok seller authorization failed",code:t.code},401);
  const path="/authorization/202309/shops",q:Record<string,string>={app_key:app,timestamp:String(Math.floor(Date.now()/1000))};
