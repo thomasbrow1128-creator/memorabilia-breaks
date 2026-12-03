@@ -1,25 +1,45 @@
 const env=(k:string)=>Deno.env.get(k)||"";
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store"};
+const enc=new TextEncoder();
+const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b)).map(v=>v.toString(16).padStart(2,"0")).join("");
+const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const unb64=(s:string)=>Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));
+async function seal(v:unknown){const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("shipping-session-v1:"+env("SUPABASE_SERVICE_ROLE_KEY"))),"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));return b64(iv)+"."+b64(new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify(v)))));}
+async function unseal(s:string){try{if(typeof s!=="string"||s.length>16000)return null;const [a,b]=s.split(".");const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("shipping-session-v1:"+env("SUPABASE_SERVICE_ROLE_KEY"))),"AES-GCM",false,["decrypt"]);const v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(a)},k,unb64(b))));return v.exp>Date.now()?v:null}catch{return null}}
+async function signed(path:string,q:Record<string,string>,body:string,secret:string){const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",key,enc.encode(secret+path+Object.keys(q).sort().map(k=>k+q[k]).join("")+body+secret)))}
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"POST required"},405);
  try{
  const url=env("SUPABASE_URL"), anon=env("SUPABASE_ANON_KEY"), service=env("SUPABASE_SERVICE_ROLE_KEY");
- const auth=req.headers.get("Authorization")||"";
- if(!auth.startsWith("Bearer "))return reply({error:"Sign in required"},401);
- const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:auth}});
- if(!userRes.ok)return reply({error:"Sign in required"},401);
- const user=await userRes.json();
- if(!env("PAIRS_OPERATOR_ID")||user.id!==env("PAIRS_OPERATOR_ID")||user.is_anonymous)return reply({error:"Operator access required"},403);
  const input=await req.json();
- if(!["orders","rates","label"].includes(input.action))return reply({error:"Unsupported action"},400);
  const app=env("TIKTOK_APP_KEY"),secret=env("TIKTOK_APP_SECRET"),shop=env("PAIRS_SHOP_CIPHER");
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
- const tr=await fetch(url+"/rest/v1/tiktok_auth?select=access_token&id=eq.1",{headers:{apikey:service,Authorization:"Bearer "+service}});
- if(!tr.ok)return reply({error:"Shop authorization unavailable"},502);
- const token=(await tr.json())[0]?.access_token;
- if(!token)return reply({error:"Shop authorization unavailable"},502);
+ if(input.action==="login_start"){
+ const serviceId=env("TIKTOK_SHIPPING_SERVICE_ID");
+ if(!serviceId)return reply({error:"TikTok sign-in is not configured: service ID required"},503);
+ if(typeof input.challenge!=="string"||! /^[a-f0-9]{64}$/.test(input.challenge))return reply({error:"Invalid login challenge"},400);
+ const state=await seal({kind:"state",challenge:input.challenge,exp:Date.now()+600000});
+ return reply({ok:true,url:"https://services.us.tiktokshop.com/open/authorize?"+new URLSearchParams({service_id:serviceId,state})});
+ }
+ if(input.action==="login_finish"){
+ const state=await unseal(input.state);
+ if(!state||state.kind!=="state"||typeof input.verifier!=="string"||input.verifier.length!==64||state.challenge!==hex(await crypto.subtle.digest("SHA-256",enc.encode(input.verifier)))||typeof input.code!=="string"||input.code.length>2048)return reply({error:"Invalid or expired sign-in attempt"},401);
+ const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}));
+ const t=await tr.json();const access=t.data?.access_token;
+ if(!tr.ok||t.code!==0||!access||Number(t.data.user_type)!==0)return reply({error:"TikTok seller authorization failed",code:t.code},401);
+ const path="/authorization/202309/shops",q:Record<string,string>={app_key:app,timestamp:String(Math.floor(Date.now()/1000))};
+ q.sign=await signed(path,q,"",secret);
+ const sr=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":access,"Content-Type":"application/json"}});
+ const sd=await sr.json();
+ if(!sr.ok||sd.code!==0||!sd.data?.shops?.some((v:any)=>v.cipher===shop))return reply({error:"This TikTok account is not authorized for the configured shop"},403);
+ return reply({ok:true,session:await seal({kind:"seller",access,shop,exp:Math.min(Date.now()+3600000,Number(t.data.access_token_expire_in)*1000||Date.now()+3600000)})});
+ }
+ if(!["orders","rates","label"].includes(input.action))return reply({error:"Unsupported action"},400);
+ const session=await unseal(input.session);
+ if(!session||session.kind!=="seller"||session.shop!==shop||typeof session.access!=="string")return reply({error:"Sign in with TikTok required"},401);
+ const token=session.access;
  const validId=(v:unknown)=>typeof v==="string"&&/^\d{1,32}$/.test(v);
  let path="/order/202309/orders/search",method="POST";
  let payload:Record<string,unknown>={order_status:"AWAITING_SHIPMENT"};
