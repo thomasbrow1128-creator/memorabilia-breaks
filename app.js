@@ -2326,6 +2326,10 @@ async function resetBoard(boardId) {
 
   const doomed = entries.filter(function (e) { return inBoard[e.target]; });
 
+  if (boardId === "pairs") {
+    $("saved").textContent = "Pairs reset is temporarily disabled while shop restocking is being verified. Remove individual manual pairs instead.";
+    return;
+  }
   if (!doomed.length) {
     $("saved").textContent = "The " + board.label + " board is already empty.";
     return;
@@ -2878,6 +2882,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   $("clearAll").addEventListener("click", async function () {
     if (!entries.length) return;
+    if (entries.some(e=>giveawayBoardOf(e.target)==="pairs")) { $("saved").textContent="Clear individual manual pairs before clearing all boards."; return; }
     const line1 = "Hide all " + entries.length + " names from every board?";
     const line2 = "The winners log is kept.";
     if (!confirm(line1 + String.fromCharCode(10, 10) + line2)) return;
@@ -2907,7 +2912,7 @@ document.addEventListener("DOMContentLoaded", function () {
       try {
         /* a hand-typed giveaway row is rebuilt under its own target; a
            board row goes back onto its box */
-        const saved = await sbAddEntry(back[i].username, back[i].target);
+        const saved = giveawayBoardOf(back[i].target)==="pairs" ? await pairStockAction("assign",{username:back[i].username,target:back[i].target}) : await sbAddEntry(back[i].username, back[i].target);
         if (saved) put++;
       } catch (e) { /* the box may already be taken again */ }
     }
