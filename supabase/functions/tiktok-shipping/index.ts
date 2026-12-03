@@ -33,7 +33,16 @@ Deno.serve(async(req:Request)=>{
  if(tr.status>=300&&tr.status<400)return reply({error:"TikTok token endpoint redirected; authorization cannot safely continue",upstream_status:tr.status},502);
  stage="TikTok token response";
  const t=await tr.json();const access=t.data?.access_token;
- if(!tr.ok||t.code!==0||!access||Number(t.data.user_type)!==0)return reply({error:"TikTok seller authorization failed",code:t.code},401);
+ if(!tr.ok||String(t.code)!=="0"||typeof access!=="string"||!access){
+ const code=typeof t.code==="number"||typeof t.code==="string"&&/^\d{1,12}$/.test(t.code)?String(t.code):"unknown";
+ console.warn("TikTok token exchange rejected",tr.status,code);
+ return reply({error:"TikTok token exchange rejected (TikTok code "+code+", HTTP "+tr.status+")",code},401);
+ }
+ if(t.data.user_type===undefined||t.data.user_type===null||String(t.data.user_type)!=="0"){
+ const type=typeof t.data.user_type==="number"||typeof t.data.user_type==="string"&&/^\d{1,2}$/.test(t.data.user_type)?String(t.data.user_type):"missing";
+ console.warn("TikTok seller identity check failed",type);
+ return reply({error:"TikTok returned an unexpected seller identity type ("+type+")"},403);
+ }
  const path="/authorization/202309/shops",q:Record<string,string>={app_key:app,timestamp:String(Math.floor(Date.now()/1000))};
  stage="Shop verification signature";
  q.sign=await signed(path,q,"",secret);
@@ -41,7 +50,8 @@ Deno.serve(async(req:Request)=>{
  const sr=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":access,"Content-Type":"application/json"}});
  stage="TikTok shop response";
  const sd=await sr.json();
- if(!sr.ok||sd.code!==0||!sd.data?.shops?.some((v:any)=>v.cipher===shop))return reply({error:"This TikTok account is not authorized for the configured shop"},403);
+ if(!sr.ok||String(sd.code)!=="0")return reply({error:"TikTok authorized shop lookup failed",code:sd.code},502);
+ if(!Array.isArray(sd.data?.shops)||!sd.data.shops.some((v:any)=>v.cipher===shop))return reply({error:"This TikTok account is not authorized for the configured shop"},403);
  stage="Shipping session creation";
  return reply({ok:true,session:await seal({kind:"seller",access,shop,exp:Math.min(Date.now()+3600000,Number(t.data.access_token_expire_in)*1000||Date.now()+3600000)})});
  }
