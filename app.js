@@ -4500,14 +4500,61 @@ async function renderInventory() {
 }
 
 // Privileged pair mutations are handled server-side; no public-key fallback.
+let pairLoginPending = null;
+function pairOperatorLogin() {
+  if (pairLoginPending) return pairLoginPending;
+  pairLoginPending = new Promise(function(resolve, reject) {
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "max-width:360px;width:90%;padding:24px;border-radius:12px;background:#181818;color:white;border:1px solid #777";
+    const form = document.createElement("form");
+    form.innerHTML = '<h2>Inventory operator sign-in</h2><p>Sign in to securely change TikTok stock. Your public board remains accessible.</p><label>Email <input name="email" type="email" autocomplete="username" required></label><br><label>Password <input name="password" type="password" autocomplete="current-password" required></label><p role="alert"></p><button type="submit">Sign in</button> <button type="button">Cancel</button>';
+    dialog.appendChild(form);
+    document.body.appendChild(dialog);
+    const finish = function(error, session) {
+      dialog.close(); dialog.remove();
+      if (error) reject(error); else resolve(session);
+    };
+    dialog.addEventListener("cancel", function(e) { e.preventDefault(); finish(new Error("Inventory change cancelled.")); });
+    form.querySelector('button[type="button"]').onclick = function() { finish(new Error("Inventory change cancelled.")); };
+    form.onsubmit = async function(e) {
+      e.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const session = await sbSignIn(form.elements.email.value.trim(), form.elements.password.value);
+        form.elements.password.value = "";
+        finish(null, session);
+      } catch (err) {
+        form.querySelector('[role="alert"]').textContent = err.message;
+        button.disabled = false;
+      }
+    };
+    dialog.showModal();
+  }).finally(function() { pairLoginPending = null; });
+  return pairLoginPending;
+}
 async function sbPairInventoryAction(action, payload) {
-  const session = sbSession();
-  if (!session) throw new Error("Sign in before changing TikTok pair inventory.");
-  const response = await fetch(SB_URL + "/functions/v1/pairs-inventory", {
-    method: "POST", headers: {apikey: SB_KEY, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json"},
-    body: JSON.stringify({action, ...payload})
-  });
+  let session = sbSession() || await pairOperatorLogin();
+  const send = function(s) {
+    return fetch(SB_URL + "/functions/v1/pairs-inventory", {
+      method: "POST", headers: {apikey: SB_KEY, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json"},
+      body: JSON.stringify({action, ...payload})
+    });
+  };
+  let response = await send(session);
+  if (response.status === 401) {
+    sbSignOut();
+    session = await pairOperatorLogin();
+    response = await send(session);
+  }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok) throw new Error(result.error || "Pair inventory sync failed (" + response.status + ")");
+  if (!response.ok || !result.ok) {
+    // A failed restock can occur after the board row was deleted.
+    // Reload the actual board state rather than leaving a phantom occupant.
+    if (response.status >= 500) {
+      try { await loadEntries(); } catch (_) {}
+    }
+    throw new Error(result.error || "Pair inventory sync failed (" + response.status + ")");
+  }
   return result.entry || null;
 }
