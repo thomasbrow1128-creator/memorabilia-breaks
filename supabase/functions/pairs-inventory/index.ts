@@ -5,7 +5,7 @@ const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
 const SHOP_CIPHER = Deno.env.get("TIKTOK_SHOP_CIPHER")!;
 const OPERATOR_ID = Deno.env.get("PAIRS_OPERATOR_ID")!;
 
-const LIVE = Deno.env.get("PAIRS_LIVE_SYNC") === "true";
+const LIVE = false;
 
 const PRODUCT_ID = "1732906722534199414";
 const API_HOST = "https://open-api.tiktokglobalshop.com";
@@ -406,7 +406,10 @@ Deno.serve(async (req) => {
         }, 409);
       }
 
-      await updateInventory(token, skuId, 0);
+      const reservation = await updateInventory(token, skuId, 0);
+      if (!reservation.changed || (await getEntries(target)).length) {
+        return json({error:"This pair is no longer available; TikTok purchase takes priority"},409);
+      }
 
       try {
         const rows = await database(
