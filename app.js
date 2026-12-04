@@ -4557,6 +4557,11 @@ async function pairStockAction(action,payload){
   let session=pairStoredSession()||await pairUnlock();
   let r=await pairRequest({action,...payload,session});
   if(r.status===401){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await pairRequest({action,...payload,session});}
-  if(!r.data.ok){if(r.status>=500){try{await loadEntries();}catch(_){}}throw new Error(r.data.error||"Inventory sync failed ("+r.status+")");}
+  if(action==="assign" && r.status===409 && r.data.code==="ZERO_STOCK_REVIEW"){
+    const approved=window.confirm(payload.target+" has zero stock on TikTok but is empty on the board.\n\nOnly continue if you have checked current TikTok orders and confirmed this pair is not already sold. Stock will remain at zero.\n\nAssign this name manually?");
+    if(!approved) throw new Error("Assignment cancelled. Check TikTok orders for "+payload.target+".");
+    r=await pairRequest({action,...payload,session,confirm_existing_zero:true});
+  }
+  if(!r.data.ok){if(r.status===409||r.status>=500){try{await loadEntries();}catch(_){}}throw new Error(r.data.error||"Inventory sync failed ("+r.status+")");}
   return action === 'reset' ? r.data : (r.data.entry||null);
 }
