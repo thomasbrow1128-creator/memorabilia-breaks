@@ -465,22 +465,29 @@ Deno.serve(async (req) => {
 
       if (existing.length) {
         return json({
-          error: "This pair is already occupied"
+          error: pair + " is already occupied; refresh the board."
         }, 409);
       }
 
       const stock = await getInventory(token, skuId);
 
-      if (stock.quantity !== 1) {
-        return json({
-          error: "This TikTok variant is unavailable"
-        }, 409);
+      if (stock.quantity === 0) {
+        // An empty board spot may already have zero stock, including a
+        // prior reservation that failed to save. Never assume it is unsold.
+        if (body.confirm_existing_zero !== true) {
+          console.info("Pair assignment requires zero-stock review",pair);
+          return json({code:"ZERO_STOCK_REVIEW",error:pair+" is empty on the board but has zero TikTok stock. Check current TikTok orders before assigning it manually."},409);
+        }
+        if ((await getEntries(target)).length) return json({error:"This pair is already occupied"},409);
+        // Explicit operator reconciliation: leave stock at zero.
+      } else {
+        const reservation = await updateInventory(token, skuId, 0);
+        if (!reservation.changed) {
+          console.info("Pair stock changed during reservation",pair);
+          return json({error:pair+" stock changed during assignment. Check TikTok orders and try again."},409);
+        }
       }
-
-      const reservation = await updateInventory(token, skuId, 0);
-      if (!reservation.changed || (await getEntries(target)).length) {
-        return json({error:"This pair is no longer available; TikTok purchase takes priority"},409);
-      }
+      if ((await getEntries(target)).length) return json({error:"This pair is no longer available; TikTok purchase takes priority"},409);
 
       try {
         const rows = await database(
