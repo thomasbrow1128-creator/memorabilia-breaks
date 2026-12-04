@@ -2313,6 +2313,7 @@ function boardTargetNames(board) {
   return Object.keys(names);
 }
 
+let pairResetRunning = false;
 let resetPending = null;
 let resetPendingTimer = null;
 
@@ -2327,7 +2328,30 @@ async function resetBoard(boardId) {
   const doomed = entries.filter(function (e) { return inBoard[e.target]; });
 
   if (boardId === "pairs") {
-    $("saved").textContent = "Pairs reset is temporarily disabled while shop restocking is being verified. Remove individual manual pairs instead.";
+    if (pairResetRunning) return;
+    if (resetPending !== boardId) {
+      resetPending = boardId;
+      clearTimeout(resetPendingTimer);
+      $("saved").textContent = "Press Reset Pairs again to archive this break, clear the board and restock all 16 shop pairs.";
+      resetPendingTimer = setTimeout(function(){ resetPending = null; $("saved").textContent = ""; }, 10000);
+      return;
+    }
+    resetPending = null;
+    clearTimeout(resetPendingTimer);
+    pairResetRunning = true;
+    undoSnapshot = null;
+    hideUndo();
+    try {
+      $("saved").textContent = "Resetting Pairs and checking TikTok stock...";
+      const result = await pairStockAction("reset",{confirm:true,expected_ids:doomed.map(e=>String(e.id))});
+      closeAllPanels(null);
+      await loadEntries();
+      if (typeof renderWinners === "function") renderWinners();
+      $("saved").textContent = "Pairs reset: "+result.cleared+" names cleared; "+result.restocked+" of 16 shop pairs restocked. Winners kept.";
+    } catch (err) {
+      try { await loadEntries(); } catch (_) {}
+      $("saved").textContent = "Reset Pairs: "+err.message;
+    } finally { pairResetRunning = false; }
     return;
   }
   if (!doomed.length) {
@@ -4534,5 +4558,5 @@ async function pairStockAction(action,payload){
   let r=await pairRequest({action,...payload,session});
   if(r.status===401){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await pairRequest({action,...payload,session});}
   if(!r.data.ok){if(r.status>=500){try{await loadEntries();}catch(_){}}throw new Error(r.data.error||"Inventory sync failed ("+r.status+")");}
-  return r.data.entry||null;
+  return action === 'reset' ? r.data : (r.data.entry||null);
 }
