@@ -119,18 +119,31 @@ async function authorize(req: Request) {
     user.is_anonymous !== true;
 }
 
+let refreshInFlight: Promise<string> | null = null;
 async function getToken() {
-  const rows = await database(
-    "tiktok_auth?select=access_token&id=eq.1"
-  );
-
-  const token = rows?.[0]?.access_token;
-
-  if (!token) {
-    throw new Error("TikTok access token not found");
+  const rows = await database("tiktok_auth?select=access_token,refresh_token,expires_in,obtained_at&id=eq.1");
+  const row = rows?.[0];
+  if (!row?.access_token) throw new Error("TikTok Shop authorization missing");
+  const expiry = Number(row.expires_in)>1000000000 ? Number(row.expires_in)*1000 : Date.parse(row.obtained_at)+Number(row.expires_in)*1000;
+  if (expiry > Date.now()+300000) return row.access_token;
+  if (!row.refresh_token) throw new Error("TikTok Shop must be reauthorized");
+  if (!refreshInFlight) refreshInFlight = refreshShopToken(row).finally(()=>{refreshInFlight=null;});
+  return await refreshInFlight;
+}
+async function refreshShopToken(row: any): Promise<string> {
+  const q = new URLSearchParams({app_key:APP_KEY,app_secret:APP_SECRET,refresh_token:row.refresh_token,grant_type:"refresh_token"});
+  const response = await fetch("https://auth.tiktok-shops.com/api/v2/token/refresh?"+q.toString(),{redirect:"error"});
+  const result = await response.json();
+  const data = result?.data;
+  if (!response.ok || Number(result.code)!==0 || !data?.access_token || !data?.refresh_token || !Number.isFinite(Number(data.access_token_expire_in))) {
+    console.error("TikTok token renewal failed",result?.code);
+    throw new Error("TikTok Shop authorization renewal failed. Reauthorize the shop if this persists.");
   }
-
-  return token;
+  const saved = await database("tiktok_auth?id=eq.1&obtained_at=eq."+encodeURIComponent(row.obtained_at),"PATCH",{access_token:data.access_token,refresh_token:data.refresh_token,expires_in:Number(data.access_token_expire_in),obtained_at:new Date().toISOString()});
+  if (saved?.length) return data.access_token;
+  const latest = await database("tiktok_auth?select=access_token&id=eq.1");
+  if (!latest?.[0]?.access_token) throw new Error("Shop token renewal could not be saved");
+  return latest[0].access_token;
 }
 
 async function sign(message: string) {
