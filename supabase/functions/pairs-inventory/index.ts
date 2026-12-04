@@ -380,6 +380,33 @@ Deno.serve(async (req) => {
     }
 
     const action = body.action;
+    if (action === "reset") {
+      if (!LIVE || body.confirm !== true || !Array.isArray(body.expected_ids) || body.expected_ids.length > 16 || !body.expected_ids.every((id: unknown) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id))) return json({error:"Invalid reset confirmation"},400);
+      const token = await getToken();
+      // Preflight every variant before clearing the board.
+      const targets = Object.keys(SKUS);
+      for (const pair of targets) await getInventory(token, SKUS[pair]);
+      const result = await database("rpc/reset_pairs_board","POST",{expected_ids:body.expected_ids});
+      if (!result?.ok) return json({error:result?.error || "Reset rejected"},409);
+      const failed: string[] = [];
+      let restocked = 0;
+      for (const pair of targets) {
+        try {
+          if ((await getEntries(pair)).length) { failed.push(pair+" (new assignment)"); continue; }
+          await updateInventory(token,SKUS[pair],1);
+          if ((await getEntries(pair)).length) {
+            await updateInventory(token,SKUS[pair],0);
+            failed.push(pair+" (new assignment)");
+            continue;
+          }
+          restocked++;
+        } catch (error) {
+          console.error("Pairs reset restock failed",pair,error);
+          failed.push(pair);
+        }
+      }
+      return json({ok:failed.length===0,cleared:result.cleared,restocked,failed,error:failed.length ? "Board reset; check these shop variants: "+failed.join("; ") : undefined},failed.length ? 502 : 200);
+    }
     const { pair, skuId } = findSku(String(body.target || ""));
     const target = pair;
     const token = await getToken();
