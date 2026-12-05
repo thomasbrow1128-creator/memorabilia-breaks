@@ -181,3 +181,44 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
  box-shadow:0 0 0 1px #7BAFD455,0 0 12px #7BAFD466,inset 0 0 8px #7BAFD41c!important;
  transform:none!important;
 }
+
+
+/* Regular Teams uses the Sweet 16 card presentation without changing board data. */
+.broadcast-theme #boards .board[data-board="teams"]{gap:6px!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]{
+ position:relative!important;isolation:isolate;display:flex!important;flex-direction:column!important;align-items:center!important;gap:0!important;
+ padding:7px 6px 4px!important;border:1px solid #7199cf77!important;border-radius:9px!important;
+ background:linear-gradient(145deg,#162d49b5,#081426d9)!important;
+ box-shadow:0 3px 10px #0005!important;filter:none!important;opacity:1!important;transform:none!important;
+ transition:border-color .16s ease,box-shadow .16s ease;cursor:pointer;
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken{border-color:#d9b65b!important;filter:none!important;opacity:1!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]::before{display:none!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]::after{top:7px;right:7px;width:6px;height:6px;background:#3be7a2;box-shadow:0 0 7px #3be7a2}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken::after{background:#efc86d;box-shadow:0 0 7px #efc86d}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .eb{
+ width:100%!important;height:clamp(55px,8vw,100px)!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0!important;
+ background:transparent!important;border:none!important;box-shadow:none!important;filter:none!important;opacity:1!important;flex:0 0 auto!important
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teamlogo{
+ width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain;filter:none!important;opacity:1!important;pointer-events:none
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .addbar,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .chipeditor{display:none!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-caption{
+ width:100%;height:25px;flex:0 0 25px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#a9bdd8
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken .teams-sweet-caption{display:none!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken .buyer{width:100%;height:25px!important;min-height:25px!important;max-height:25px!important;flex:0 0 25px!important;padding:0!important;display:flex!important;align-items:center;justify-content:center}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken .buyname{font-size:12px!important;font-weight:700;color:#f0cf84!important;text-shadow:none!important}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-hit{
+ position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;z-index:20!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer!important;border-radius:inherit!important;pointer-events:auto!important
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]:hover,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]:focus-within{
+ border-color:#7BAFD4!important;outline:2px solid #7BAFD4!important;outline-offset:-2px!important;
+ box-shadow:inset 0 0 12px #7BAFD455,0 0 10px #7BAFD466!important;transform:none!important
+}
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-hit:hover,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-hit:focus-visible{outline:2px solid #7BAFD4!important;outline-offset:-2px!important;background:#7BAFD40c!important}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .eb{flex:1 1 0!important;height:0!important;padding:0!important;min-height:0!important}
