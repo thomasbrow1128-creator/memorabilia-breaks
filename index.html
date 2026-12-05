@@ -254,7 +254,7 @@
 <script src="teams.js?v=28"></script>
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
-<script src="winners.js?v=28"></script>
+<script src="winners.js?v=shipping-15"></script>
 <script src="app.js?v=divisions-sync-21"></script>
 
 <script>
@@ -284,6 +284,7 @@
   var w = document.getElementById("pageWinnersBtn");
   if (b) b.addEventListener("click", function () { show("boards"); });
   if (w) w.addEventListener("click", function () { show("winners"); });
+  if(new URLSearchParams(location.search).get("page")==="winners") show("winners");
 })();
 
 (function () {
