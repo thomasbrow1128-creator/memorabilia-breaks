@@ -282,3 +282,46 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
  --teams-stream-logo-height:min(clamp(55px,8vw,100px),max(12px,calc((var(--stream-grid-height,60vh) - 346px)/8)));
  }
 }
+
+
+/* Shared stream crop: same top header reservation and grid height on all four boards. */
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) header{padding:4px 10px!important}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) #boardsPage{
+ padding:8px 14px 0!important;box-sizing:border-box!important;
+}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) #boardsPage .boardhead{height:34px!important;min-height:34px!important;max-height:34px!important;margin:0 0 4px!important}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) #boardsPage .toolbar{
+ box-sizing:border-box;height:32px!important;min-height:32px!important;max-height:32px!important;margin:0 0 4px!important;flex-wrap:nowrap!important;
+}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) #boards{
+ display:block!important;min-height:0!important;flex:0 0 auto!important;
+}
+.broadcast-theme.stream-mode #boards .broadcast-meter{height:44px!important;min-height:44px!important;max-height:44px!important;margin:0!important;box-sizing:border-box!important}
+.broadcast-theme.stream-mode #boards .board:is([data-board="teams"],[data-board="pairs"],[data-board="divisions"]),
+.broadcast-theme.stream-mode #boards .s16-grid{
+ height:var(--stream-grid-height,60vh)!important;min-height:0!important;max-height:none!important;
+ box-sizing:border-box!important;align-items:stretch!important;margin:0!important;gap:6px!important;
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"],.broadcast-theme.stream-mode #boards .s16-grid{grid-template-columns:repeat(8,minmax(0,1fr))!important;grid-template-rows:repeat(4,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board[data-board="pairs"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(4,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board[data-board="divisions"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board:is([data-board="teams"],[data-board="pairs"],[data-board="divisions"]) .tile[data-target]{
+ box-sizing:border-box!important;height:100%!important;min-height:0!important;max-height:none!important;
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .eb,
+.broadcast-theme.stream-mode #boards .board:is([data-board="pairs"],[data-board="divisions"]) .tile[data-target] .eb{
+ flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;width:100%!important;
+}
+.broadcast-theme.stream-mode #boards .board:is([data-board="pairs"],[data-board="divisions"]) .tile[data-target] .teamlogo{max-height:100%!important;max-width:100%!important;height:100%!important;width:100%!important;object-fit:contain}
+.broadcast-theme.stream-mode #boards .s16-wrap{padding:0!important;margin:0!important;border:0!important;min-height:0!important}
+.broadcast-theme.stream-mode #boards .s16-top{box-sizing:border-box;height:33px;min-height:33px;max-height:33px;flex-wrap:nowrap;padding:0!important;gap:5px;overflow:hidden}
+.broadcast-theme.stream-mode #boards .s16-top .s16-btn{font-size:10px;padding:4px 6px;white-space:nowrap}
+.broadcast-theme.stream-mode #boards .s16-progress{height:4px;margin:0 0 7px!important}
+.broadcast-theme.stream-mode #boards .s16-grid .s16-tile{box-sizing:border-box!important;height:100%!important;min-height:0!important}
+.broadcast-theme.stream-mode #boards .s16-grid .s16-tile>img{flex:1 1 0!important;height:0!important;min-height:0!important;width:100%!important;max-height:none!important;object-fit:contain}
+.broadcast-theme.stream-mode #boards .s16-grid .s16-footer{flex:0 0 25px}
+.broadcast-theme.stream-mode #boards .s16-pairs{display:none!important}
+@media(max-width:600px){
+ .broadcast-theme.stream-mode #boards .board[data-board="teams"],.broadcast-theme.stream-mode #boards .s16-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(8,minmax(0,1fr))!important}
+ .broadcast-theme.stream-mode #boards .s16-top>strong{display:none}.broadcast-theme.stream-mode #boards .s16-phase{font-size:9px}
+}
