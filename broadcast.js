@@ -99,8 +99,8 @@ function alignTicker(grid){
 }
 
 const ticker=document.createElement("aside");
-ticker.className="broadcast-ticker";ticker.hidden=true;ticker.setAttribute("aria-label","Current break claims");
-ticker.innerHTML='<div class="ticker-label"><span class="ticker-dot"></span><span>BREAK<br>TRACKER</span></div><div class="ticker-window"><div class="ticker-track"></div></div><button type="button" class="ticker-pause" aria-label="Pause ticker" aria-pressed="false">Ⅱ</button>';
+ticker.className="broadcast-ticker";ticker.hidden=true;ticker.setAttribute("aria-label","The Family — current break claims");
+ticker.innerHTML='<div class="ticker-label"><img class="ticker-brand" src="logo.png" alt="TKS"><span class="ticker-family">The Family</span></div><div class="ticker-window"><div class="ticker-track"></div></div><button type="button" class="ticker-pause" aria-label="Pause ticker" aria-pressed="false">Ⅱ</button>';
 body.append(ticker);
 const viewport=ticker.querySelector(".ticker-window"),track=ticker.querySelector(".ticker-track"),pause=ticker.querySelector(".ticker-pause");
 let paused=false,signature="",tickerAnimation=null;
