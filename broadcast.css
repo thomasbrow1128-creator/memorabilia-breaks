@@ -166,3 +166,18 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile) .buyer{display:flex!important;justify-content:center;align-items:center}
 .broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile) .buynames{width:100%;text-align:center;overflow:hidden}
 .broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile) .buyname{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(10px,1vw,14px);color:#f0cf84}
+
+
+/* Carolina blue focus ring: preserve availability colors and card geometry. */
+.broadcast-theme #boards .board[data-board] .tile[data-target]:not(.givetile):hover,
+.broadcast-theme #boards .board[data-board] .tile[data-target]:not(.givetile):focus-within,
+.broadcast-theme #boards .board[data-board] .tile[data-target]:not(.givetile):not(.taken):hover,
+.broadcast-theme #boards .board[data-board] .tile[data-target]:not(.givetile):not(.taken):focus-within,
+.broadcast-theme #boards .s16-tile:hover,
+.broadcast-theme #boards .s16-tile:focus-within{
+ border-color:#7BAFD4!important;
+ outline:1px solid #7BAFD4!important;
+ outline-offset:-1px;
+ box-shadow:0 0 0 1px #7BAFD455,0 0 12px #7BAFD466,inset 0 0 8px #7BAFD41c!important;
+ transform:none!important;
+}
