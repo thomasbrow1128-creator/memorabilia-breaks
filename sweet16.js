@@ -34,6 +34,7 @@ function render(){
  const grid=node("div","s16-grid");grid.setAttribute("aria-label","32 NFL teams");wrap.append(grid);
  const bonuses=new Map(results.map(r=>[r.bonus,r]));
  for(const t of TEAMS){const c=t.abbr,paid=state?.claims?.[c],bonus=bonuses.get(c),tile=node("div","s16-tile "+(paid?"paid":bonus?"bonus":count===16?"reserved":"open"));tile.dataset.team=c;
+ if((paid||bonus)&&String(paid||bonus.username).trim().replace(/^@+/,"").toUpperCase()==="SUPPY")tile.classList.add("s16-suppy");
  const light=node("span","s16-light");tile.append(light);const img=logo(c);tile.append(img);const footer=node("div","s16-footer");tile.append(footer);
  if(paid||bonus){footer.append(node("span","s16-owner",user(paid||bonus.username)));light.title=paid?"Paid team":"Random bonus team";}
  else footer.append(node("span","s16-reserved",!state?"Loading…":count===16?"Bonus pool":"Enter username"));
