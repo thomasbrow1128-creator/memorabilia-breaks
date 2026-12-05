@@ -2327,9 +2327,9 @@ async function resetBoard(boardId) {
 
   const doomed = entries.filter(function (e) { return inBoard[e.target]; });
 
-  if (boardId === "pairs" || boardId === "teams") {
-    const total = boardId === "teams" ? 32 : 16;
-    const label = boardId === "teams" ? "Teams" : "Pairs";
+  if (boardId === "pairs" || boardId === "teams" || boardId === "divisions") {
+    const total = boardId === "teams" ? 32 : boardId === "divisions" ? 8 : 16;
+    const label = boardId === "teams" ? "Teams" : boardId === "divisions" ? "Divisions" : "Pairs";
     if (pairResetRunning) return;
     if (resetPending !== boardId) {
       resetPending = boardId;
@@ -2908,7 +2908,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   $("clearAll").addEventListener("click", async function () {
     if (!entries.length) return;
-    if (entries.some(e=>inventoryBoardOf(e.target))) { $("saved").textContent="Use Reset Teams and Reset Pairs separately to restock their shop products before clearing the other boards."; return; }
+    if (entries.some(e=>inventoryBoardOf(e.target))) { $("saved").textContent="Use Reset Teams, Reset Pairs and Reset Divisions separately to restock their own shop products."; return; }
     const line1 = "Hide all " + entries.length + " names from every board?";
     const line2 = "The winners log is kept.";
     if (!confirm(line1 + String.fromCharCode(10, 10) + line2)) return;
@@ -4559,6 +4559,7 @@ function inventoryBoardOf(target){
   const name=String(target||"");
   if(TEAM_BOX_SET[name]) return "teams";
   if(PAIR_BOX_SET[name]) return "pairs";
+  if(DIVISION_BOXES.some(b=>b.name===name)) return "divisions";
   return "";
 }
 async function pairStockAction(action,payload){
