@@ -1021,7 +1021,7 @@ function buildTile(t) {
     const where = e.target;
     closePanel();
     try {
-      if (giveawayBoardOf(e.target) === "pairs") await pairStockAction("clear",{id:e.id,target:e.target});
+      if (inventoryBoardOf(e.target)) await pairStockAction("clear",{id:e.id,target:e.target});
       else await sbRemoveEntry(e.id);
     } catch (err) {
       $("saved").textContent = "Could not clear that box: " + err.message;
@@ -2182,7 +2182,7 @@ async function addUser(targetId, rawName, fromTile) {
 
   let saved = null;
   try {
-    saved = giveawayBoardOf(targetId) === "pairs" ? await pairStockAction("assign",{username,target:targetId}) : await sbAddEntry(username,targetId);
+    saved = inventoryBoardOf(targetId) ? await pairStockAction("assign",{username,target:targetId}) : await sbAddEntry(username,targetId);
   } catch (err) {
     note.textContent = err.message;
     return;
@@ -2327,12 +2327,14 @@ async function resetBoard(boardId) {
 
   const doomed = entries.filter(function (e) { return inBoard[e.target]; });
 
-  if (boardId === "pairs") {
+  if (boardId === "pairs" || boardId === "teams") {
+    const total = boardId === "teams" ? 32 : 16;
+    const label = boardId === "teams" ? "Teams" : "Pairs";
     if (pairResetRunning) return;
     if (resetPending !== boardId) {
       resetPending = boardId;
       clearTimeout(resetPendingTimer);
-      $("saved").textContent = "Press Reset Pairs again to archive this break, clear the board and restock all 16 shop pairs.";
+      $("saved").textContent = "Press Reset "+label+" again to archive this break, clear the board and restock all "+total+" shop variants.";
       resetPendingTimer = setTimeout(function(){ resetPending = null; $("saved").textContent = ""; }, 10000);
       return;
     }
@@ -2342,15 +2344,15 @@ async function resetBoard(boardId) {
     undoSnapshot = null;
     hideUndo();
     try {
-      $("saved").textContent = "Resetting Pairs and checking TikTok stock...";
-      const result = await pairStockAction("reset",{confirm:true,expected_ids:doomed.map(e=>String(e.id))});
+      $("saved").textContent = "Resetting "+label+" and checking TikTok stock...";
+      const result = await pairStockAction("reset",{board:boardId,confirm:true,expected_ids:doomed.map(e=>String(e.id))});
       closeAllPanels(null);
       await loadEntries();
       if (typeof renderWinners === "function") renderWinners();
-      $("saved").textContent = "Pairs reset: "+result.cleared+" names cleared; "+result.restocked+" of 16 shop pairs restocked. Winners kept.";
+      $("saved").textContent = label+" reset: "+result.cleared+" names cleared; "+result.restocked+" of "+total+" shop variants restocked. Winners kept.";
     } catch (err) {
       try { await loadEntries(); } catch (_) {}
-      $("saved").textContent = "Reset Pairs: "+err.message;
+      $("saved").textContent = "Reset "+label+": "+err.message;
     } finally { pairResetRunning = false; }
     return;
   }
@@ -2647,7 +2649,7 @@ function renderEntries() {
     del.title = "Remove only this name";
     del.addEventListener("click", async function () {
       try {
-        if (giveawayBoardOf(e.target) === "pairs") await pairStockAction("clear",{id:e.id,target:e.target});
+        if (inventoryBoardOf(e.target)) await pairStockAction("clear",{id:e.id,target:e.target});
         else await sbRemoveEntry(e.id);
       } catch (err) { alert(err.message); return; }
       entries = entries.filter(function (x) { return x.id !== e.id; });
@@ -2906,7 +2908,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   $("clearAll").addEventListener("click", async function () {
     if (!entries.length) return;
-    if (entries.some(e=>giveawayBoardOf(e.target)==="pairs")) { $("saved").textContent="Clear individual manual pairs before clearing all boards."; return; }
+    if (entries.some(e=>inventoryBoardOf(e.target))) { $("saved").textContent="Use Reset Teams and Reset Pairs separately to restock their shop products before clearing the other boards."; return; }
     const line1 = "Hide all " + entries.length + " names from every board?";
     const line2 = "The winners log is kept.";
     if (!confirm(line1 + String.fromCharCode(10, 10) + line2)) return;
@@ -2936,7 +2938,7 @@ document.addEventListener("DOMContentLoaded", function () {
       try {
         /* a hand-typed giveaway row is rebuilt under its own target; a
            board row goes back onto its box */
-        const saved = giveawayBoardOf(back[i].target)==="pairs" ? await pairStockAction("assign",{username:back[i].username,target:back[i].target}) : await sbAddEntry(back[i].username, back[i].target);
+        const saved = inventoryBoardOf(back[i].target) ? await pairStockAction("assign",{username:back[i].username,target:back[i].target}) : await sbAddEntry(back[i].username, back[i].target);
         if (saved) put++;
       } catch (e) { /* the box may already be taken again */ }
     }
@@ -4533,7 +4535,7 @@ function pairUnlock() {
   pairUnlockPending=new Promise((resolve,reject)=>{
     const d=document.createElement("dialog");
     d.style.cssText="max-width:340px;width:90%;padding:24px;border-radius:12px;background:#181818;color:white";
-    d.innerHTML='<form><h2>Unlock pair inventory</h2><p>Enter your PIN once every 24 hours.</p><input aria-label="Operator PIN" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"><p role="alert"></p><button type="submit">Unlock</button> <button type="button">Cancel</button></form>';
+    d.innerHTML='<form><h2>Unlock shop inventory</h2><p>Enter your PIN once every 24 hours.</p><input aria-label="Operator PIN" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"><p role="alert"></p><button type="submit">Unlock</button> <button type="button">Cancel</button></form>';
     document.body.appendChild(d);
     const form=d.querySelector("form");
     function finish(err,session){d.close();d.remove();if(err)reject(err);else resolve(session);}
@@ -4553,12 +4555,18 @@ function pairUnlock() {
   }).finally(()=>{pairUnlockPending=null;});
   return pairUnlockPending;
 }
+function inventoryBoardOf(target){
+  const name=String(target||"");
+  if(TEAM_BOX_SET[name]) return "teams";
+  if(PAIR_BOX_SET[name]) return "pairs";
+  return "";
+}
 async function pairStockAction(action,payload){
   let session=pairStoredSession()||await pairUnlock();
   let r=await pairRequest({action,...payload,session});
   if(r.status===401){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await pairRequest({action,...payload,session});}
   if(action==="assign" && r.status===409 && r.data.code==="ZERO_STOCK_REVIEW"){
-    const approved=window.confirm(payload.target+" has zero stock on TikTok but is empty on the board.\n\nOnly continue if you have checked current TikTok orders and confirmed this pair is not already sold. Stock will remain at zero.\n\nAssign this name manually?");
+    const approved=window.confirm(payload.target+" has zero stock on TikTok but is empty on the board.\n\nOnly continue if you have checked current TikTok orders and confirmed this spot is not already sold. Stock will remain at zero.\n\nAssign this name manually?");
     if(!approved) throw new Error("Assignment cancelled. Check TikTok orders for "+payload.target+".");
     r=await pairRequest({action,...payload,session,confirm_existing_zero:true});
   }
