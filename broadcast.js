@@ -17,7 +17,7 @@ const toggle=document.createElement("button");toggle.type="button";toggle.textCo
 
 function setStream(on){
 body.classList.toggle("stream-mode",on);if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
-if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
+if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway","sweet16"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
 
 schedule();
 }
@@ -25,7 +25,7 @@ toggle.onclick=()=>setStream(!body.classList.contains("stream-mode"));
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!e.target.closest("input,textarea,select,.chipeditor")&&body.classList.contains("stream-mode"))setStream(false);});
 controls.append(toggle);
 const switcher=document.createElement("nav");switcher.className="stream-switcher";switcher.setAttribute("aria-label","Switch stream board");
-for(const [id,label] of [["teams","Teams"],["pairs","Pairs"],["divisions","Divisions"],["giveaway","Giveaway"]]){
+for(const [id,label] of [["teams","Teams"],["pairs","Pairs"],["divisions","Divisions"],["sweet16","Sweet 16"],["giveaway","Giveaway"]]){
 const b=document.createElement("button");b.type="button";b.dataset.streamBoard=id;b.textContent=label;
 b.onclick=()=>{const source=document.querySelector('#tabs [data-view-btn="'+id+'"]');if(source){source.click();window.scrollTo(0,0);schedule();}};switcher.append(b);
 }
@@ -41,7 +41,7 @@ function fitStream(){
  body.dataset.streamBoard=on?id:"";
  for(const b of switcher.children){const active=b.dataset.streamBoard===id;b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active));}
  if(!on)return;
- const grid=host.querySelector('.board[data-board="'+(["teams","pairs","divisions","giveaway"].includes(id)?id:"teams")+'"]');
+ const grid=host.querySelector('.board[data-board="'+(["teams","pairs","divisions","giveaway","sweet16"].includes(id)?id:"teams")+'"]');
  if(!grid||id==="giveaway")return;
  const rect=host.getBoundingClientRect();
  const meter=grid.previousElementSibling;
