@@ -4610,6 +4610,11 @@ async function pairStockAction(action,payload){
     if(!approved) throw new Error("Assignment cancelled. Check TikTok orders for "+payload.target+".");
     r=await pairRequest({action,...payload,session,confirm_existing_zero:true});
   }
+  if(action==="clear" && r.status===409 && r.data.code==="PAID_RESTOCK_REVIEW"){
+    const approved=window.confirm("Remove this TikTok-purchased spot from "+payload.target+" and restore its stock to 1 on the correct product?\n\nOnly confirm if the spot is available for resale. This does not cancel or refund the original order.");
+    if(!approved) throw new Error("Removal cancelled; board and stock unchanged.");
+    r=await pairRequest({action,...payload,session,confirm_paid_restock:true,expected_order_id:r.data.order_id});
+  }
   if(!r.data.ok){if(r.status===409||r.status>=500){try{await loadEntries();}catch(_){}}throw new Error(r.data.error||"Inventory sync failed ("+r.status+")");}
   return action === 'reset' ? r.data : (r.data.entry||null);
 }
