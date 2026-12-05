@@ -255,3 +255,30 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target]::after{background:#fff3a6;box-shadow:0 0 8px #fff0a0}
 @keyframes tksSuppyGold{0%,100%{outline-color:#ffda63}50%{outline-color:#fff6ce}}
 @media(prefers-reduced-motion:reduce){.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]{animation:none!important}}
+
+
+/* Teams retains its normal card proportions in Stream Mode.
+   Only reduce the common logo height when the viewport cannot fit four rows. */
+.broadcast-theme.stream-mode #boards .board[data-board="teams"]{
+ height:auto!important;grid-template-rows:repeat(4,auto)!important;
+ grid-template-columns:repeat(8,minmax(0,1fr))!important;align-items:stretch!important;
+ gap:6px!important;
+ --teams-stream-logo-height:min(clamp(55px,8vw,100px),max(18px,calc((var(--stream-grid-height,60vh) - 166px)/4)));
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target]{
+ height:auto!important;min-height:0!important;box-sizing:border-box!important;padding:7px 6px 4px!important;
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .eb{
+ flex:0 0 auto!important;height:var(--teams-stream-logo-height)!important;
+ width:100%!important;min-height:0!important;max-height:none!important;padding:0!important;
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-caption,
+.broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target].taken .buyer{
+ flex:0 0 25px!important;height:25px!important;min-height:25px!important;max-height:25px!important;
+}
+@media(max-width:600px){
+ .broadcast-theme.stream-mode #boards .board[data-board="teams"]{
+ grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(8,auto)!important;
+ --teams-stream-logo-height:min(clamp(55px,8vw,100px),max(12px,calc((var(--stream-grid-height,60vh) - 346px)/8)));
+ }
+}
