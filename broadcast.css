@@ -360,3 +360,6 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
  position:fixed;top:calc(var(--stream-fixed-top,160px) + var(--stream-grid-height,60vh) + 3px);
  left:14px;right:14px;pointer-events:none;
 }
+
+/* Keep the TKS backdrop directly behind the center of the unchanged stream crop. */
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) .broadcast-center{left:50%;top:var(--stream-logo-center-y,50%);transform:translate(-50%,-50%)}
