@@ -16,7 +16,7 @@ if(host){
 const toggle=document.createElement("button");toggle.type="button";toggle.textContent="Stream Mode";toggle.setAttribute("aria-pressed","false");
 
 function setStream(on){
-body.classList.toggle("stream-mode",on);streamFrameKey="";if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
+body.classList.toggle("stream-mode",on);streamFrameKey="";if(!on)restoreStreamStyles();if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
 if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway","sweet16"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
 
 schedule();
@@ -35,30 +35,49 @@ const status=document.getElementById("saved");
 if(status&&entriesPanel){const line=document.createElement("div");line.className="stream-status";line.setAttribute("role","status");host.after(line);const sync=()=>{line.textContent=status.textContent||"";};new MutationObserver(sync).observe(status,{childList:true,subtree:true,characterData:true});sync();
 const drawer=document.createElement("button");drawer.type="button";drawer.textContent="Entries";drawer.setAttribute("aria-expanded","false");controls.append(drawer);entriesPanel.classList.add("stream-entries-panel");drawer.onclick=()=>{const open=body.classList.toggle("stream-entries-open");drawer.setAttribute("aria-expanded",String(open));};}
 
-let streamFrameKey='',streamFrameTop=0;
+let streamFrameKey="",streamFrameTop=0;
+const streamOverrides=new Map();
+function forceStreamStyle(el,props){
+ if(!el)return;
+ let prior=streamOverrides.get(el);if(!prior){prior=new Map();streamOverrides.set(el,prior);}
+ for(const [name,value] of Object.entries(props)){
+  if(!prior.has(name))prior.set(name,[el.style.getPropertyValue(name),el.style.getPropertyPriority(name)]);
+  if(el.style.getPropertyValue(name)!==value||el.style.getPropertyPriority(name)!=="important")el.style.setProperty(name,value,"important");
+ }
+}
+function restoreStreamStyles(){
+ for(const [el,prior] of streamOverrides){for(const [name,[value,priority]] of prior){if(value)el.style.setProperty(name,value,priority);else el.style.removeProperty(name);}}
+ streamOverrides.clear();
+}
 function fitStream(){
- const on=body.classList.contains("stream-mode");
- const id=typeof currentTab!=="undefined"?currentTab:"";
+ const on=body.classList.contains("stream-mode"),id=typeof currentTab!=="undefined"?currentTab:"";
  body.dataset.streamBoard=on?id:"";
  for(const b of switcher.children){const active=b.dataset.streamBoard===id;b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active));}
- if(!on||!["teams","pairs","divisions","sweet16"].includes(id))return;
+ if(!on||!["teams","pairs","divisions","sweet16"].includes(id)){restoreStreamStyles();return;}
+ for(const el of streamOverrides.keys())if(!el.isConnected)streamOverrides.delete(el);
  const grid=id==="sweet16"?host.querySelector(".s16-grid"):host.querySelector('.board[data-board="'+id+'"]');
  if(!grid)return;
- const page=document.getElementById("boardsPage"),head=page.querySelector(".boardhead");
- // Use a fixed viewport frame, never the current board's measured height.
- const narrow=window.innerWidth<=600,rows=narrow?8:4;
- const natural=rows*(Math.min(100,Math.max(55,window.innerWidth*.08))+38)+(rows-1)*6;
- const top=Math.ceil(Math.max(110,header.getBoundingClientRect().bottom+126));
- // Header controls are identical across tabs; retain the first top until resize.
+ const narrow=window.innerWidth<=600,teamRows=narrow?8:4;
+ const natural=teamRows*(Math.min(100,Math.max(55,window.innerWidth*.08))+38)+(teamRows-1)*6;
  const key=window.innerWidth+"x"+window.innerHeight;
- if(streamFrameKey!==key){streamFrameKey=key;streamFrameTop=top;}
- const height=Math.max(100,Math.min(natural,window.innerHeight-streamFrameTop-64));
+ if(streamFrameKey!==key){streamFrameKey=key;streamFrameTop=Math.ceil(Math.max(110,header.getBoundingClientRect().bottom+126));}
+ const page=document.getElementById("boardsPage"),pageRect=page.getBoundingClientRect();
+ const left=Math.max(8,Math.round(pageRect.left+14)),right=Math.max(8,Math.round(window.innerWidth-pageRect.right+14));
+ const height=Math.max(100,Math.floor(Math.min(natural,window.innerHeight-streamFrameTop-64)));
+ const cols=id==="teams"||id==="sweet16"?(narrow?4:8):4;
+ const rows=id==="teams"||id==="sweet16"?teamRows:id==="pairs"?4:2;
+ const rowHeight=(height-(rows-1)*6)/rows;
+ const width=window.innerWidth-left-right;
+ const px=n=>n+"px";
  const set=(k,v)=>{if(host.style.getPropertyValue(k)!==v)host.style.setProperty(k,v);};
- set("--stream-fixed-top",streamFrameTop+"px");
- set("--stream-grid-height",Math.floor(height)+"px");
- const pageRect=page.getBoundingClientRect();
- set("--stream-fixed-left",Math.max(8,Math.round(pageRect.left+14))+"px");
- set("--stream-fixed-right",Math.max(8,Math.round(window.innerWidth-pageRect.right+14))+"px");
+ set("--stream-fixed-top",px(streamFrameTop));set("--stream-grid-height",px(height));set("--stream-fixed-left",px(left));set("--stream-fixed-right",px(right));
+ forceStreamStyle(grid,{"position":"fixed","top":px(streamFrameTop),"left":px(left),"right":"auto","bottom":"auto","width":px(width),"height":px(height),"min-height":px(height),"max-height":px(height),"min-width":px(width),"max-width":px(width),"box-sizing":"border-box","display":"grid","grid-template-columns":"repeat("+cols+", minmax(0, 1fr))","grid-template-rows":"repeat("+rows+", "+px(rowHeight)+")","grid-auto-rows":"0px","gap":"6px","padding":"0px","margin":"0px","border":"0px","overflow":"hidden","align-content":"start","align-items":"stretch","transform":"none"});
+ for(const card of grid.querySelectorAll(id==="sweet16"?".s16-tile":".tile[data-target]")){
+  forceStreamStyle(card,{"height":px(rowHeight),"min-height":px(rowHeight),"max-height":px(rowHeight),"box-sizing":"border-box","min-width":"0px","max-width":"100%","margin":"0px","overflow":"hidden","aspect-ratio":"auto","transform":"none"});
+  const emblem=card.querySelector(id==="sweet16"?":scope > img":".eb");
+  if(emblem)forceStreamStyle(emblem,{"height":"0px","min-height":"0px","max-height":"none","flex":"1 1 0px","width":"100%","padding":"0px","margin":"0px","box-sizing":"border-box","overflow":"hidden"});
+ }
+ if(id==="pairs"){for(const extra of host.querySelectorAll('.board[data-board="divisions"],.broadcast-meter:has(+.board[data-board="divisions"])'))forceStreamStyle(extra,{"display":"none"});}
 }
 function alignTicker(grid){
  if(!grid)return;
