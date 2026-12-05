@@ -808,7 +808,7 @@ function ledgerTrackingLink(win) {
   if(!/^[A-Z0-9]{8,60}$/.test(number))return null;
   if(/usps|united states postal/.test(carrier)||(!carrier&&(/^(?:9[2345]\d{18,20}|[A-Z]{2}\d{9}US)$/.test(number)))){label="USPS";url="https://tools.usps.com/go/TrackConfirmAction?tLabels="+n;}
   else if(/\bups\b|united parcel/.test(carrier)||(!carrier&&/^1Z[A-Z0-9]{16}$/.test(number))){label="UPS";url="https://www.ups.com/track?loc=en_US&tracknum="+n;}
-  else if(/fed\s*ex/.test(carrier)){label="FedEx";url="https://www.fedex.com/fedextrack/?trknbr="+n;}
+  else if(/fed\s*ex/.test(carrier)||(!carrier&&/^38\d{10}$/.test(number))){label="FedEx";url="https://www.fedex.com/fedextrack/?trknbr="+n;}
   else if(/dhl/.test(carrier)){label="DHL";url="https://www.dhl.com/us-en/home/tracking.html?tracking-id="+n;}
   else {label="Carrier lookup";url="https://t.17track.net/en#nums="+n;}
   return {url:url,label:label};
