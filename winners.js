@@ -377,6 +377,14 @@ function renderWinners() {
     });
 
     tdTrk.appendChild(trkInput);
+    const ship=document.createElement("button");
+    ship.type="button";ship.className="ghost winner-ship";
+    ship.textContent=w.tracking?"View / retrieve label":"Create label";
+    ship.title="Open shipping for this winner and match their TikTok order";
+    ship.disabled=!w.id;
+    ship.addEventListener("click",function(){location.href="shipping.html?winner="+encodeURIComponent(w.id);});
+    tdTrk.appendChild(ship);
+
     tr.appendChild(tdTrk);
 
     /* ---------- DELETE, FOR GOOD ----------
