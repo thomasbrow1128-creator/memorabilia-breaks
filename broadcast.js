@@ -41,12 +41,15 @@ function fitStream(){
  body.dataset.streamBoard=on?id:"";
  for(const b of switcher.children){const active=b.dataset.streamBoard===id;b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active));}
  if(!on)return;
- const grid=host.querySelector('.board[data-board="'+(["teams","pairs","divisions","giveaway","sweet16"].includes(id)?id:"teams")+'"]');
- if(!grid||id==="giveaway")return;
+ if(!["teams","pairs","divisions","sweet16"].includes(id))return;
+ const grid=id==="sweet16"?host.querySelector(".s16-grid"):host.querySelector('.board[data-board="'+id+'"]');
+ if(!grid)return;
  const rect=host.getBoundingClientRect();
- const meter=grid.previousElementSibling;
- const extra=meter&&meter.classList.contains("broadcast-meter")?meter.getBoundingClientRect().height:0;
- const height=Math.max(100,window.innerHeight-rect.top-extra-72);
+ const narrow=matchMedia("(max-width:600px)").matches;
+ const rows=narrow?8:4;
+ const logo=Math.min(100,Math.max(55,window.innerWidth*.08));
+ const natural=rows*(logo+38)+(rows-1)*6;
+ const height=Math.max(100,Math.min(natural,window.innerHeight-rect.top-44-72));
  const value=Math.floor(height)+"px";
  if(host.style.getPropertyValue("--stream-grid-height")!==value)host.style.setProperty("--stream-grid-height",value);
 }
