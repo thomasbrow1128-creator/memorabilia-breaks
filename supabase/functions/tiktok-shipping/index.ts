@@ -8,6 +8,32 @@ async function seal(v:unknown){const k=await crypto.subtle.importKey("raw",await
 async function unseal(s:string){try{if(typeof s!=="string"||s.length>16000)return null;const [a,b]=s.split(".");const k=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("shipping-session-v1:"+env("SUPABASE_SERVICE_ROLE_KEY"))),"AES-GCM",false,["decrypt"]);const v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(a)},k,unb64(b))));return v.exp>Date.now()?v:null}catch{return null}}
 async function signed(path:string,q:Record<string,string>,body:string,secret:string){const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return hex(await crypto.subtle.sign("HMAC",key,enc.encode(secret+path+Object.keys(q).sort().map(k=>k+q[k]).join("")+body+secret)))}
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
+const PIN = Deno.env.get("PAIRS_OPERATOR_PIN") || "";
+const SESSION_SECRET = Deno.env.get("PAIRS_SESSION_SECRET") || "";
+
+async function sessionKey() {
+  if (!/^\d{4}$/.test(PIN) || SESSION_SECRET.length < 32) throw new Error("PIN authorization not configured");
+  return crypto.subtle.importKey("raw", enc.encode("pairs-v1:"+SESSION_SECRET+":"+PIN), {name:"HMAC",hash:"SHA-256"}, false, ["sign","verify"]);
+}
+
+async function validPinSession(value: unknown) {
+  if (typeof value !== "string" || !/^\d{13}\.[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(value)) return false;
+  const [expiry,nonce,signature] = value.split(".");
+  if (Number(expiry)<=Date.now() || Number(expiry)>Date.now()+86400000) return false;
+  const bytes = Uint8Array.from(signature.match(/../g)!, b=>parseInt(b,16));
+  return crypto.subtle.verify("HMAC",await sessionKey(),bytes,enc.encode("session:"+expiry+"."+nonce));
+}
+
+async function getShopToken(){
+ const url=env("SUPABASE_URL"),service=env("SUPABASE_SERVICE_ROLE_KEY");
+ const r=await fetch(url+"/rest/v1/tiktok_auth?select=access_token,expires_in,obtained_at&id=eq.1",{headers:{apikey:service,Authorization:"Bearer "+service}});
+ if(!r.ok)throw new Error("Shop authorization unavailable");
+ const row=(await r.json())[0];
+ const expiry=Number(row?.expires_in)>1000000000?Number(row.expires_in)*1000:Date.parse(row?.obtained_at)+Number(row?.expires_in)*1000;
+ if(!row?.access_token||!Number.isFinite(expiry)||expiry<=Date.now()+60000)throw new Error("Shop token needs renewal");
+ return row.access_token;
+}
+
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"POST required"},405);
@@ -17,52 +43,19 @@ Deno.serve(async(req:Request)=>{
  const input=await req.json();
  const app=env("TIKTOK_APP_KEY"),secret=env("TIKTOK_APP_SECRET"),shop=env("PAIRS_SHOP_CIPHER");
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
- if(input.action==="login_start"){
- const serviceId="7703960614863128333";
- if(!serviceId)return reply({error:"TikTok sign-in is not configured: service ID required"},503);
- if(typeof input.challenge!=="string"||! /^[a-f0-9]{64}$/.test(input.challenge))return reply({error:"Invalid login challenge"},400);
- const state="shipping."+await seal({kind:"state",challenge:input.challenge,exp:Date.now()+600000});
- return reply({ok:true,url:"https://services.tiktokshops.us/open/authorize?"+new URLSearchParams({service_id:serviceId,state})});
- }
- if(input.action==="login_finish"){
- stage="OAuth state verification";
- const state=typeof input.state==="string"&&input.state.startsWith("shipping.")?await unseal(input.state.slice(9)):null;
- if(!state||state.kind!=="state"||typeof input.verifier!=="string"||input.verifier.length!==64||state.challenge!==hex(await crypto.subtle.digest("SHA-256",enc.encode(input.verifier)))||typeof input.code!=="string"||input.code.length>2048)return reply({error:"Invalid or expired sign-in attempt"},401);
- stage="TikTok token exchange";
- const tr=await fetch("https://auth.tiktok-shops.com/api/v2/token/get?"+new URLSearchParams({app_key:app,app_secret:secret,auth_code:input.code,grant_type:"authorized_code"}),{method:"GET",redirect:"manual"});
- if(tr.status>=300&&tr.status<400)return reply({error:"TikTok token endpoint redirected; authorization cannot safely continue",upstream_status:tr.status},502);
- stage="TikTok token response";
- const t=await tr.json();const access=t.data?.access_token;
- if(!tr.ok||String(t.code)!=="0"||typeof access!=="string"||!access){
- const code=typeof t.code==="number"||typeof t.code==="string"&&/^\d{1,12}$/.test(t.code)?String(t.code):"unknown";
- const msg=typeof t.message==="string"?t.message.toLowerCase():"";
- const reason=/app.?secret|secret.*invalid/.test(msg)?"App secret rejected":/app.?key|app.*not found/.test(msg)?"App key rejected":/auth.?code|authorization code/.test(msg)?"Authorization code rejected":/grant.?type/.test(msg)?"Grant type rejected":/inactive|disabled/.test(msg)?"App or authorization inactive":/permission|denied/.test(msg)?"Permission denied":/region/.test(msg)?"Region mismatch":"TikTok did not provide a recognized reason";
- const requestId=typeof t.request_id==="string"&&/^[A-Za-z0-9_-]{8,80}$/.test(t.request_id)?t.request_id:"unavailable";
- console.warn("TikTok token exchange rejected",tr.status,code,reason,requestId);
- return reply({error:reason+" (TikTok code "+code+", request ID "+requestId+")",code},401);
- }
- if(t.data.user_type===undefined||t.data.user_type===null||String(t.data.user_type)!=="0"){
- const type=typeof t.data.user_type==="number"||typeof t.data.user_type==="string"&&/^\d{1,2}$/.test(t.data.user_type)?String(t.data.user_type):"missing";
- console.warn("TikTok seller identity check failed",type);
- return reply({error:"TikTok returned an unexpected seller identity type ("+type+")"},403);
- }
- const path="/authorization/202309/shops",q:Record<string,string>={app_key:app,timestamp:String(Math.floor(Date.now()/1000))};
- stage="Shop verification signature";
- q.sign=await signed(path,q,"",secret);
- stage="TikTok authorized shop lookup";
- const sr=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":access,"Content-Type":"application/json"}});
- stage="TikTok shop response";
- const sd=await sr.json();
- if(!sr.ok||String(sd.code)!=="0")return reply({error:"TikTok authorized shop lookup failed",code:sd.code},502);
- if(!Array.isArray(sd.data?.shops)||!sd.data.shops.some((v:any)=>v.cipher===shop))return reply({error:"This TikTok account is not authorized for the configured shop"},403);
- stage="Shipping session creation";
- return reply({ok:true,session:await seal({kind:"seller",access,shop,exp:Math.min(Date.now()+3600000,Number(t.data.access_token_expire_in)*1000||Date.now()+3600000)})});
- }
+ if(!(await validPinSession(input.session)))return reply({error:"Operator PIN required"},401);
+ if(input.action==="session_check")return reply({ok:true});
  if(!["orders","rates","label","eligible","purchase","history"].includes(input.action))return reply({error:"Unsupported action"},400);
- const session=await unseal(input.session);
- if(!session||session.kind!=="seller"||session.shop!==shop||typeof session.access!=="string")return reply({error:"Sign in with TikTok required"},401);
  stage="Shipping operation";
- const token=session.access;
+ let token="";
+ if(input.action!=="history"){
+ try{token=await getShopToken();}catch{
+ stage="Shop authorization renewal";
+ const renew=await fetch(url+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+anon,"Content-Type":"application/json"},body:JSON.stringify({action:"shipping_token_refresh",session:input.session})});
+ if(!renew.ok)return reply({error:"TikTok shop authorization needs renewal; reconnect the shop if this persists"},503);
+ token=await getShopToken();
+ }
+ }
  const dbHeaders={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
  if(input.action==="history"){const hr=await fetch(url+"/rest/v1/shipping_purchase_history?select=order_id,service_id,status,package_id,request_id,created_at&order=created_at.desc&limit=100",{headers:dbHeaders});if(!hr.ok)return reply({error:"History unavailable"},502);return reply({ok:true,history:await hr.json()});}
  const validId=(v:unknown)=>typeof v==="string"&&/^\d{1,32}$/.test(v);
