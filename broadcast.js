@@ -110,7 +110,7 @@ function animateTicker(){
  const group=track.firstElementChild;if(!group||ticker.hidden)return;
  const width=group.getBoundingClientRect().width;
  if(width>0&&track.animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
- tickerAnimation=track.animate([{transform:"translateX(0)"},{transform:"translateX(-"+width+"px)"}],{duration:Math.max(6000,width/65*1000),iterations:Infinity,easing:"linear"});
+ tickerAnimation=track.animate([{transform:"translateX(-"+width+"px)"},{transform:"translateX(0)"}],{duration:Math.max(6000,width/65*1000),iterations:Infinity,easing:"linear"});
  if(paused)tickerAnimation.pause();
  }
 }
