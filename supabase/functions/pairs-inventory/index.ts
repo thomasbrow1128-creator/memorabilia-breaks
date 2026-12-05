@@ -8,6 +8,170 @@ const OPERATOR_ID = Deno.env.get("PAIRS_OPERATOR_ID")!;
 const LIVE = true;
 
 const PRODUCT_ID = "1732906722534199414";
+const TEAMS_PRODUCT_ID = "1732629409374703734";
+const TEAM_TARGETS = [
+  {
+    "abbr": "BUF",
+    "full": "Buffalo Bills",
+    "nick": "Bills"
+  },
+  {
+    "abbr": "MIA",
+    "full": "Miami Dolphins",
+    "nick": "Dolphins"
+  },
+  {
+    "abbr": "NE",
+    "full": "New England Patriots",
+    "nick": "Patriots"
+  },
+  {
+    "abbr": "NYJ",
+    "full": "New York Jets",
+    "nick": "Jets"
+  },
+  {
+    "abbr": "BAL",
+    "full": "Baltimore Ravens",
+    "nick": "Ravens"
+  },
+  {
+    "abbr": "CIN",
+    "full": "Cincinnati Bengals",
+    "nick": "Bengals"
+  },
+  {
+    "abbr": "CLE",
+    "full": "Cleveland Browns",
+    "nick": "Browns"
+  },
+  {
+    "abbr": "PIT",
+    "full": "Pittsburgh Steelers",
+    "nick": "Steelers"
+  },
+  {
+    "abbr": "HOU",
+    "full": "Houston Texans",
+    "nick": "Texans"
+  },
+  {
+    "abbr": "IND",
+    "full": "Indianapolis Colts",
+    "nick": "Colts"
+  },
+  {
+    "abbr": "JAX",
+    "full": "Jacksonville Jaguars",
+    "nick": "Jaguars"
+  },
+  {
+    "abbr": "TEN",
+    "full": "Tennessee Titans",
+    "nick": "Titans"
+  },
+  {
+    "abbr": "DEN",
+    "full": "Denver Broncos",
+    "nick": "Broncos"
+  },
+  {
+    "abbr": "KC",
+    "full": "Kansas City Chiefs",
+    "nick": "Chiefs"
+  },
+  {
+    "abbr": "LV",
+    "full": "Las Vegas Raiders",
+    "nick": "Raiders"
+  },
+  {
+    "abbr": "LAC",
+    "full": "Los Angeles Chargers",
+    "nick": "Chargers"
+  },
+  {
+    "abbr": "DAL",
+    "full": "Dallas Cowboys",
+    "nick": "Cowboys"
+  },
+  {
+    "abbr": "NYG",
+    "full": "New York Giants",
+    "nick": "Giants"
+  },
+  {
+    "abbr": "PHI",
+    "full": "Philadelphia Eagles",
+    "nick": "Eagles"
+  },
+  {
+    "abbr": "WAS",
+    "full": "Washington Commanders",
+    "nick": "Commanders"
+  },
+  {
+    "abbr": "CHI",
+    "full": "Chicago Bears",
+    "nick": "Bears"
+  },
+  {
+    "abbr": "DET",
+    "full": "Detroit Lions",
+    "nick": "Lions"
+  },
+  {
+    "abbr": "GB",
+    "full": "Green Bay Packers",
+    "nick": "Packers"
+  },
+  {
+    "abbr": "MIN",
+    "full": "Minnesota Vikings",
+    "nick": "Vikings"
+  },
+  {
+    "abbr": "ATL",
+    "full": "Atlanta Falcons",
+    "nick": "Falcons"
+  },
+  {
+    "abbr": "CAR",
+    "full": "Carolina Panthers",
+    "nick": "Panthers"
+  },
+  {
+    "abbr": "NO",
+    "full": "New Orleans Saints",
+    "nick": "Saints"
+  },
+  {
+    "abbr": "TB",
+    "full": "Tampa Bay Buccaneers",
+    "nick": "Buccaneers"
+  },
+  {
+    "abbr": "ARI",
+    "full": "Arizona Cardinals",
+    "nick": "Cardinals"
+  },
+  {
+    "abbr": "LAR",
+    "full": "Los Angeles Rams",
+    "nick": "Rams"
+  },
+  {
+    "abbr": "SF",
+    "full": "San Francisco 49ers",
+    "nick": "49ers"
+  },
+  {
+    "abbr": "SEA",
+    "full": "Seattle Seahawks",
+    "nick": "Seahawks"
+  }
+];
+
 const API_HOST = "https://open-api.tiktokglobalshop.com";
 
 const SKUS: Record<string, string> = {
@@ -236,15 +400,40 @@ async function tiktok(
   return result.data;
 }
 
+
+async function resolveTeams(token: string): Promise<Record<string,string>> {
+  const product = await tiktok("/product/202309/products/" + TEAMS_PRODUCT_ID,token);
+  const skus = product?.skus;
+  if (!Array.isArray(skus) || skus.length !== 32) throw new Error("Teams product must contain exactly 32 distinct team variants; no stock changed.");
+  const map: Record<string,string> = {};
+  const ids = new Set<string>();
+  for (const sku of skus) {
+    const attrs = sku.sales_attributes;
+    if (!Array.isArray(attrs)) throw new Error("Teams product variant attributes missing");
+    const values = attrs.map((a:any)=>normalize(String(a.value_name||""))).filter(Boolean);
+    const matches = TEAM_TARGETS.filter(t=>values.some((v:string)=>[normalize(t.full),normalize(t.nick),normalize(t.abbr),...(t.nick==="Buccaneers"?["bucs"]:[]),...(t.nick==="Jaguars"?["jags"]:[])].includes(v)));
+    const id = String(sku.id||"");
+    if (matches.length!==1 || !/^\d{15,22}$/.test(id) || ids.has(id) || map[matches[0]?.full]) throw new Error("Teams product variant mapping ambiguous; no stock changed.");
+    map[matches[0].full]=id;
+    ids.add(id);
+  }
+  if (Object.keys(map).length!==32) throw new Error("Teams product does not cover all 32 teams");
+  return map;
+}
+
 async function getInventory(
   token: string,
-  skuId: string
+  skuId: string,
+  productId = PRODUCT_ID
 ) {
   const product = await tiktok(
-    "/product/202309/products/" + PRODUCT_ID,
+    "/product/202309/products/" + productId,
     token
   );
 
+  return inventoryFromProduct(product,skuId);
+}
+function inventoryFromProduct(product:any,skuId:string) {
   const sku = product.skus?.find(
     (item: any) => String(item.id) === skuId
   );
@@ -285,9 +474,10 @@ async function getInventory(
 async function updateInventory(
   token: string,
   skuId: string,
-  quantity: number
+  quantity: number,
+  productId = PRODUCT_ID
 ) {
-  const current = await getInventory(token, skuId);
+  const current = await getInventory(token, skuId, productId);
 
   if (current.quantity === quantity) {
     return {
@@ -304,7 +494,7 @@ async function updateInventory(
 
   await tiktok(
     "/product/202309/products/" +
-      PRODUCT_ID + "/inventory/update",
+      productId + "/inventory/update",
     token,
     {
       skus: [
@@ -321,7 +511,7 @@ async function updateInventory(
     }
   );
 
-  const verified = await getInventory(token, skuId);
+  const verified = await getInventory(token, skuId, productId);
 
   if (verified.quantity !== quantity) {
     throw new Error(
@@ -393,41 +583,52 @@ Deno.serve(async (req) => {
     }
 
     const action = body.action;
+    const rawTarget = String(body.target || "");
+    const team = TEAM_TARGETS.find(t=>t.full===rawTarget);
+    const board = action==="reset" || action==="inspect_teams" ? (body.board || (action==="inspect_teams"?"teams":"pairs")) : (team?"teams":"pairs");
+    if (board!=="pairs" && board!=="teams") return json({error:"Unknown inventory board"},400);
+    const productId = board==="teams" ? TEAMS_PRODUCT_ID : PRODUCT_ID;
+    const token = await getToken();
+    const mapping = board==="teams" ? await resolveTeams(token) : SKUS;
+    if (action==="inspect_teams") {
+      if (board!=="teams") return json({error:"Invalid board"},400);
+      return json({ok:true,productId,variants:Object.keys(mapping).length,mapping});
+    }
     if (action === "reset") {
-      if (!LIVE || body.confirm !== true || !Array.isArray(body.expected_ids) || body.expected_ids.length > 16 || !body.expected_ids.every((id: unknown) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id))) return json({error:"Invalid reset confirmation"},400);
-      const token = await getToken();
-      // Preflight every variant before clearing the board.
-      const targets = Object.keys(SKUS);
-      for (const pair of targets) await getInventory(token, SKUS[pair]);
-      const result = await database("rpc/reset_pairs_board","POST",{expected_ids:body.expected_ids});
+      if (!LIVE || body.confirm !== true || !Array.isArray(body.expected_ids) || body.expected_ids.length > Object.keys(mapping).length || !body.expected_ids.every((id: unknown) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id))) return json({error:"Invalid reset confirmation"},400);
+      const targets = Object.keys(mapping);
+      // Check every SKU from one product snapshot before clearing.
+      const snapshot = await tiktok("/product/202309/products/"+productId,token);
+      for(const name of targets) inventoryFromProduct(snapshot,mapping[name]);
+      const result = await database(board==="teams"?"rpc/reset_teams_board":"rpc/reset_pairs_board","POST",{expected_ids:body.expected_ids});
       if (!result?.ok) return json({error:result?.error || "Reset rejected"},409);
       const failed: string[] = [];
       let restocked = 0;
       for (const pair of targets) {
         try {
           if ((await getEntries(pair)).length) { failed.push(pair+" (new assignment)"); continue; }
-          await updateInventory(token,SKUS[pair],1);
+          await updateInventory(token,mapping[pair],1,productId);
           if ((await getEntries(pair)).length) {
-            await updateInventory(token,SKUS[pair],0);
+            await updateInventory(token,mapping[pair],0,productId);
             failed.push(pair+" (new assignment)");
             continue;
           }
           restocked++;
         } catch (error) {
-          console.error("Pairs reset restock failed",pair,error);
+          console.error("Board reset restock failed",board,pair,error);
           failed.push(pair);
         }
       }
       return json({ok:failed.length===0,cleared:result.cleared,restocked,failed,error:failed.length ? "Board reset; check these shop variants: "+failed.join("; ") : undefined},failed.length ? 502 : 200);
     }
-    const { pair, skuId } = findSku(String(body.target || ""));
+    const pair = board==="teams" ? team!.full : findSku(rawTarget).pair;
+    const skuId = mapping[pair];
     const target = pair;
-    const token = await getToken();
 
     // Read-only inspection. No inventory changes.
     if (action === "inspect") {
       const product = await tiktok(
-        "/product/202309/products/" + PRODUCT_ID,
+        "/product/202309/products/" + productId,
         token
       );
 
@@ -469,7 +670,7 @@ Deno.serve(async (req) => {
         }, 409);
       }
 
-      const stock = await getInventory(token, skuId);
+      const stock = await getInventory(token, skuId, productId);
 
       if (stock.quantity === 0) {
         // An empty board spot may already have zero stock, including a
@@ -481,7 +682,7 @@ Deno.serve(async (req) => {
         if ((await getEntries(target)).length) return json({error:"This pair is already occupied"},409);
         // Explicit operator reconciliation: leave stock at zero.
       } else {
-        const reservation = await updateInventory(token, skuId, 0);
+        const reservation = await updateInventory(token, skuId, 0, productId);
         if (!reservation.changed) {
           console.info("Pair stock changed during reservation",pair);
           return json({error:pair+" stock changed during assignment. Check TikTok orders and try again."},409);
@@ -564,7 +765,7 @@ Deno.serve(async (req) => {
       const empty = (await getEntries(target)).length === 0;
       if (empty) {
         try {
-          await updateInventory(token, skuId, 1);
+          await updateInventory(token, skuId, 1, productId);
         } catch (error) {
           console.error(
             "RECONCILIATION REQUIRED",
