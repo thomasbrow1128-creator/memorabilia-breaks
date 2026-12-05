@@ -1278,3 +1278,53 @@ button.ghost:hover::before{
   .creditbtn{align-items:center}
   .picklist{max-height:none}
 }
+
+
+/* Division shields: neutral gallery presentation, shared by both board views. */
+.board-medium[data-board="divisions"] { gap: clamp(8px,1.1vw,14px); }
+.board-medium[data-board="divisions"] .tile {
+  min-width:0; height:auto !important; min-height:0 !important;
+  border:1px solid #566171; border-radius:12px !important;
+  background:linear-gradient(160deg,#202833,#111722 65%,#0c111a) !important;
+  box-shadow:0 4px 12px #0006, inset 0 1px 0 #ffffff12 !important;
+  overflow:hidden !important;
+}
+.board-medium[data-board="divisions"] .tile:hover {
+  border-color:#a6b2c2; box-shadow:0 5px 16px #0008 !important;
+}
+.board-medium[data-board="divisions"] .tile .eb {
+  flex:0 0 auto !important; width:100% !important;
+  height:clamp(112px,15vw,196px) !important; min-height:0 !important;
+  padding:10px !important; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at 50% 42%,#303b4a 0%,#19212d 53%,#10151e 100%) !important;
+  border:0 !important; border-bottom:1px solid #ffffff14 !important;
+  box-shadow:none !important; border-radius:0 !important;
+}
+.board-medium[data-board="divisions"] .tile .eb::before,
+.board-medium[data-board="divisions"] .tile .eb::after { display:none !important; }
+.board-medium[data-board="divisions"] .tile .eb .teamlogo {
+  width:100% !important; height:100% !important;
+  max-width:180px !important; max-height:180px !important;
+  object-fit:contain; object-position:center; margin:0 auto;
+  filter:drop-shadow(0 5px 7px #0009); background:transparent;
+}
+.board-medium[data-board="divisions"] .tile .buyer {
+  flex:0 0 auto !important; background:#111823 !important;
+  padding:6px 8px !important; border-top:0 !important;
+}
+.board-medium[data-board="divisions"] .tile .buyer .buylbl {font-size:8px; color:#a3afbf;}
+.board-medium[data-board="divisions"] .tile .buyer .buyname,
+.board-medium[data-board="divisions"] .tile .buyer .buyname-btn {font-size:12px;}
+.board-medium[data-board="divisions"] .tile .addbar {
+  flex:0 0 auto !important; padding:6px !important; background:#0c121c !important;
+  border-top:1px solid #ffffff12 !important;
+}
+.board-medium[data-board="divisions"] .tile .addbar input {min-width:0; min-height:28px; box-sizing:border-box;}
+.board-medium[data-board="divisions"] .tile.taken .eb {filter:grayscale(.85) brightness(.65);}
+.board-medium[data-board="divisions"] .tile.taken .eb .teamlogo {opacity:.8;}
+@media(max-width:760px){
+  .board-medium[data-board="divisions"] .tile .eb {height:clamp(85px,21vw,140px) !important;padding:6px !important;}
+  .board-medium[data-board="divisions"] .tile .buyer {padding:4px !important;}
+  .board-medium[data-board="divisions"] .tile .addbar {padding:4px !important;}
+}
