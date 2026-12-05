@@ -47,3 +47,10 @@
  box-shadow:0 0 0 1px #7BAFD455,0 0 12px #7BAFD466,inset 0 0 8px #7BAFD41c!important;
  transform:none!important;
 }
+
+#boards .s16-tile{position:relative!important;isolation:isolate;pointer-events:auto!important}
+#boards .s16-tile .s16-hit{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;z-index:20!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer!important;border-radius:inherit!important;pointer-events:auto!important}
+#boards .s16-tile:hover,#boards .s16-tile:focus-within{border-color:#7BAFD4!important;outline:2px solid #7BAFD4!important;outline-offset:-2px!important;box-shadow:inset 0 0 12px #7BAFD455,0 0 10px #7BAFD466!important}
+#boards .s16-tile .s16-hit:hover,#boards .s16-tile .s16-hit:focus-visible{outline:2px solid #7BAFD4!important;outline-offset:-2px!important;background:#7BAFD40c!important}
+.s16-editor{color:#edf4ff;background:#10243c;border:1px solid #7BAFD4;border-radius:12px;padding:20px;width:min(340px,90vw);box-shadow:0 0 35px #0009}
+.s16-editor::backdrop{background:#030915bb}.s16-editor h3{margin:0 0 12px}.s16-editor input{width:100%;box-sizing:border-box;padding:9px;color:#fff;background:#081729;border:1px solid #7BAFD4;border-radius:6px}.s16-editor-actions{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
