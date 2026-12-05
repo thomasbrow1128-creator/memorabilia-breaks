@@ -245,7 +245,7 @@ function renderWinners() {
   table.className = "winnersTable";
   const thead = document.createElement("thead");
   thead.innerHTML = "<tr><th>Date</th><th>Time</th><th>Username</th>"
-    + "<th>Item won</th><th>Box</th><th>Tracking number</th><th></th></tr>";
+    + "<th>Item won</th><th>Box</th><th>Tracking number</th><th>Shipping</th><th></th></tr>";
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
@@ -377,15 +377,15 @@ function renderWinners() {
     });
 
     tdTrk.appendChild(trkInput);
-    const ship=document.createElement("button");
-    ship.type="button";ship.className="ghost winner-ship";
-    ship.textContent=w.tracking?"View / retrieve label":"Create label";
-    ship.title="Open shipping for this winner and match their TikTok order";
-    ship.disabled=!w.id;
-    ship.addEventListener("click",function(){location.href="shipping.html?winner="+encodeURIComponent(w.id);});
-    tdTrk.appendChild(ship);
-
     tr.appendChild(tdTrk);
+    const tdShip=document.createElement("td");
+    tdShip.className="winner-shipping-cell";
+    const ship=document.createElement("a");
+    ship.className="winner-ship-link";
+    if(w.id){ship.href="shipping.html?winner="+encodeURIComponent(w.id)+"&v=16";ship.textContent=w.tracking?"Retrieve label":"Create label";}
+    else{ship.textContent="Refresh winner";ship.href="#";ship.onclick=function(e){e.preventDefault();refreshWinnersPage();};}
+    ship.title="Shipping for @"+w.username;
+    tdShip.appendChild(ship);tr.appendChild(tdShip);
 
     /* ---------- DELETE, FOR GOOD ----------
 
