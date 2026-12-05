@@ -9,6 +9,8 @@ const LIVE = true;
 
 const PRODUCT_ID = "1732906722534199414";
 const TEAMS_PRODUCT_ID = "1732629409374703734";
+const DIVISIONS_PRODUCT_ID = "1732906729764262006";
+const DIVISION_TARGETS = ["AFC East","AFC North","AFC South","AFC West","NFC East","NFC North","NFC South","NFC West"];
 const TEAM_TARGETS = [
   {
     "abbr": "BUF",
@@ -421,6 +423,26 @@ async function resolveTeams(token: string): Promise<Record<string,string>> {
   return map;
 }
 
+async function resolveDivisions(token: string): Promise<Record<string,string>> {
+  const product = await tiktok("/product/202309/products/" + DIVISIONS_PRODUCT_ID,token);
+  const skus = product?.skus;
+  if (!Array.isArray(skus) || skus.length !== 8) throw new Error("Divisions product must contain exactly eight distinct division variants; no stock changed.");
+  const mapping: Record<string,string> = {};
+  const ids = new Set<string>();
+  for (const sku of skus) {
+    if (!Array.isArray(sku.sales_attributes)) throw new Error("Division variant attributes missing");
+    const values = sku.sales_attributes.map((a:any)=>normalize(String(a.value_name||""))).filter(Boolean);
+    const combined = values.join("");
+    const matches = DIVISION_TARGETS.filter(name=>values.includes(normalize(name)) || combined===normalize(name));
+    const id = String(sku.id||"");
+    if (matches.length!==1 || !/^\d{15,22}$/.test(id) || ids.has(id) || mapping[matches[0]]) throw new Error("Divisions product variant mapping ambiguous; no stock changed.");
+    mapping[matches[0]]=id;
+    ids.add(id);
+  }
+  if (Object.keys(mapping).length!==8) throw new Error("Divisions product does not cover all eight divisions");
+  return mapping;
+}
+
 async function getInventory(
   token: string,
   skuId: string,
@@ -585,11 +607,16 @@ Deno.serve(async (req) => {
     const action = body.action;
     const rawTarget = String(body.target || "");
     const team = TEAM_TARGETS.find(t=>t.full===rawTarget);
-    const board = action==="reset" || action==="inspect_teams" ? (body.board || (action==="inspect_teams"?"teams":"pairs")) : (team?"teams":"pairs");
-    if (board!=="pairs" && board!=="teams") return json({error:"Unknown inventory board"},400);
-    const productId = board==="teams" ? TEAMS_PRODUCT_ID : PRODUCT_ID;
+    const division = DIVISION_TARGETS.find(name=>name===rawTarget);
+    const board = action==="reset" || action==="inspect_teams" || action==="inspect_divisions" ? (body.board || (action==="inspect_teams"?"teams":action==="inspect_divisions"?"divisions":"pairs")) : (team?"teams":division?"divisions":"pairs");
+    if (!["pairs","teams","divisions"].includes(board)) return json({error:"Unknown inventory board"},400);
+    const productId = board==="teams" ? TEAMS_PRODUCT_ID : board==="divisions" ? DIVISIONS_PRODUCT_ID : PRODUCT_ID;
     const token = await getToken();
-    const mapping = board==="teams" ? await resolveTeams(token) : SKUS;
+    const mapping = board==="teams" ? await resolveTeams(token) : board==="divisions" ? await resolveDivisions(token) : SKUS;
+    if (action==="inspect_divisions") {
+      if (board!=="divisions") return json({error:"Invalid board"},400);
+      return json({ok:true,productId,variants:Object.keys(mapping).length,mapping});
+    }
     if (action==="inspect_teams") {
       if (board!=="teams") return json({error:"Invalid board"},400);
       return json({ok:true,productId,variants:Object.keys(mapping).length,mapping});
@@ -600,7 +627,7 @@ Deno.serve(async (req) => {
       // Check every SKU from one product snapshot before clearing.
       const snapshot = await tiktok("/product/202309/products/"+productId,token);
       for(const name of targets) inventoryFromProduct(snapshot,mapping[name]);
-      const result = await database(board==="teams"?"rpc/reset_teams_board":"rpc/reset_pairs_board","POST",{expected_ids:body.expected_ids});
+      const result = await database(board==="teams"?"rpc/reset_teams_board":board==="divisions"?"rpc/reset_divisions_board":"rpc/reset_pairs_board","POST",{expected_ids:body.expected_ids});
       if (!result?.ok) return json({error:result?.error || "Reset rejected"},409);
       const failed: string[] = [];
       let restocked = 0;
@@ -621,7 +648,7 @@ Deno.serve(async (req) => {
       }
       return json({ok:failed.length===0,cleared:result.cleared,restocked,failed,error:failed.length ? "Board reset; check these shop variants: "+failed.join("; ") : undefined},failed.length ? 502 : 200);
     }
-    const pair = board==="teams" ? team!.full : findSku(rawTarget).pair;
+    const pair = board==="teams" ? team!.full : board==="divisions" ? division! : findSku(rawTarget).pair;
     const skuId = mapping[pair];
     const target = pair;
 
