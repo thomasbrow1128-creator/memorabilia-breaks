@@ -222,3 +222,36 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-hit:hover,
 .broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .teams-sweet-hit:focus-visible{outline:2px solid #7BAFD4!important;outline-offset:-2px!important;background:#7BAFD40c!important}
 .broadcast-theme.stream-mode #boards .board[data-board="teams"] .tile.teams-sweet-card[data-target] .eb{flex:1 1 0!important;height:0!important;padding:0!important;min-height:0!important}
+
+
+/* Claimed cards return to a muted grey. SUPPY alone gets the gold treatment. */
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox),
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.taken[data-target]:not(.suppybox){
+ background:linear-gradient(145deg,#303947,#171e29)!important;border-color:#697382!important;box-shadow:0 3px 10px #0005!important;filter:none!important;opacity:1!important;
+}
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox) .eb,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.taken[data-target]:not(.suppybox) .eb{filter:grayscale(1) brightness(.74)!important;opacity:1!important}
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox) .teamlogo{opacity:.72!important}
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox)::after,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.taken[data-target]:not(.suppybox)::after{background:#8b96a5;box-shadow:none}
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox) .buyname,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.taken[data-target]:not(.suppybox) .buyname{color:#cbd2dc!important;text-shadow:none!important}
+.broadcast-theme #boards .board[data-board] .tile.taken[data-target]:not(.givetile):not(.suppybox):is(:hover,:focus-within),
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.taken[data-target]:not(.suppybox):is(:hover,:focus-within){border-color:#7BAFD4!important;outline:2px solid #7BAFD4!important;outline-offset:-2px;box-shadow:0 0 12px #7BAFD466!important}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile),
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target]{
+ background:linear-gradient(145deg,#ffe48a 0%,#ba7715 32%,#6b3d04 70%,#dba831 100%)!important;border:1px solid #ffe99b!important;outline:1px solid #ffda63!important;outline-offset:-1px;filter:none!important;opacity:1!important;
+ box-shadow:0 0 0 1px #ffdc6766,0 0 18px #ffc43eb0,inset 0 0 22px #fff3b460!important;animation:tksSuppyGold 2.4s ease-in-out infinite!important;
+}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile) .eb,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target] .eb{background:transparent!important;box-shadow:none!important;filter:none!important;opacity:1!important}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile) .teamlogo,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target] .teamlogo{filter:drop-shadow(0 2px 4px #44250099)!important;opacity:1!important}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile) .buyer,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target] .buyer{background:linear-gradient(90deg,#ffdf78,#fff3ba,#ffdf78)!important;border-radius:4px!important}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile) .buyname,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target] .buyname{color:#422500!important;font-weight:900!important;text-shadow:none!important;animation:none!important}
+.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]:not(.givetile)::after,
+.broadcast-theme #boards .board[data-board="teams"] .tile.teams-sweet-card.suppybox[data-target]::after{background:#fff3a6;box-shadow:0 0 8px #fff0a0}
+@keyframes tksSuppyGold{0%,100%{outline-color:#ffda63}50%{outline-color:#fff6ce}}
+@media(prefers-reduced-motion:reduce){.broadcast-theme #boards .board[data-board] .tile.suppybox[data-target]{animation:none!important}}
