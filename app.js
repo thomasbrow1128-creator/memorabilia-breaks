@@ -2105,6 +2105,7 @@ function paintBuyerPlate(tile, list) {
   host.innerHTML = "";
 
   if (!list.length) {
+    tile.classList.remove("suppybox");
     const open = document.createElement("span");
     open.className = "buyname buyopen";
     open.textContent = "Open";
