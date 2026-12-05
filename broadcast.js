@@ -17,13 +17,41 @@ const toggle=document.createElement("button");toggle.type="button";toggle.textCo
 let blocked=[];
 function setStream(on){
 body.classList.toggle("stream-mode",on);toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
-if(on){const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
+if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
 else{for(const node of blocked)node.inert=false;blocked=[];}
 schedule();
 }
 toggle.onclick=()=>setStream(!body.classList.contains("stream-mode"));
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&body.classList.contains("stream-mode"))setStream(false);});
 controls.append(toggle);
+const switcher=document.createElement("nav");switcher.className="stream-switcher";switcher.setAttribute("aria-label","Switch stream board");
+for(const [id,label] of [["teams","Teams"],["pairs","Pairs"],["divisions","Divisions"],["giveaway","Giveaway"]]){
+const b=document.createElement("button");b.type="button";b.dataset.streamBoard=id;b.textContent=label;
+b.onclick=()=>{const source=document.querySelector('#tabs [data-view-btn="'+id+'"]');if(source){source.click();window.scrollTo(0,0);schedule();}};switcher.append(b);
+}
+controls.prepend(switcher);
+function fitStream(){
+ const on=body.classList.contains("stream-mode");
+ const id=typeof currentTab!=="undefined"?currentTab:"";
+ body.dataset.streamBoard=on?id:"";
+ for(const b of switcher.children){const active=b.dataset.streamBoard===id;b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active));}
+ if(!on)return;
+ const grid=host.querySelector('.board[data-board="'+(["teams","pairs","divisions","giveaway"].includes(id)?id:"teams")+'"]');
+ if(!grid||id==="giveaway")return;
+ const rect=host.getBoundingClientRect();
+ const meter=grid.previousElementSibling;
+ const extra=meter&&meter.classList.contains("broadcast-meter")?meter.getBoundingClientRect().height:0;
+ const height=Math.max(100,window.innerHeight-rect.top-extra-48);
+ const value=Math.floor(height)+"px";
+ if(host.style.getPropertyValue("--stream-grid-height")!==value)host.style.setProperty("--stream-grid-height",value);
+}
+function alignTicker(grid){
+ if(!grid)return;
+ const rect=grid.getBoundingClientRect();
+ ticker.style.left=Math.max(0,rect.left)+"px";
+ ticker.style.right=Math.max(0,document.documentElement.clientWidth-rect.right)+"px";
+}
+
 const ticker=document.createElement("aside");
 ticker.className="broadcast-ticker";ticker.hidden=true;ticker.setAttribute("aria-label","Current break claims");
 ticker.innerHTML='<div class="ticker-label"><span class="ticker-dot"></span><span>BREAK<br>TRACKER</span></div><div class="ticker-window"><div class="ticker-track"></div></div><button type="button" class="ticker-pause" aria-label="Pause ticker" aria-pressed="false">Ⅱ</button>';
@@ -45,6 +73,7 @@ function updateTicker(){
  const grid=host.querySelector('.board[data-board="teams"],.board[data-board="pairs"]');
  const visible=!!grid&&(!boardPage||getComputedStyle(boardPage).display!=="none");
  ticker.hidden=!visible;body.classList.toggle("has-break-ticker",visible);
+ if(visible)alignTicker(grid);
  if(!visible){if(tickerAnimation)tickerAnimation.cancel();tickerAnimation=null;signature="";return;}
  const items=[];
  for(const tile of grid.querySelectorAll(".tile.taken[data-target]")){
@@ -92,6 +121,7 @@ const values=[tiles.length-sold,sold,tiles.length];summary.querySelectorAll("b")
 }
 for(const k of previous.keys())if(!active.has(k))previous.delete(k);
 blocked=blocked.filter(n=>n.isConnected);
+fitStream();
 updateTicker();
 }
 function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(update);}}
