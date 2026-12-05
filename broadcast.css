@@ -325,3 +325,38 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
  .broadcast-theme.stream-mode #boards .board[data-board="teams"],.broadcast-theme.stream-mode #boards .s16-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(8,minmax(0,1fr))!important}
  .broadcast-theme.stream-mode #boards .s16-top>strong{display:none}.broadcast-theme.stream-mode #boards .s16-phase{font-size:9px}
 }
+
+
+/* One viewport-anchored crop, independent of grid wrappers and compact tabs. */
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) #boards{
+ height:calc(var(--stream-grid-height,60vh) + 48px)!important;
+}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"],
+.broadcast-theme.stream-mode #boards .board[data-board="pairs"],
+.broadcast-theme.stream-mode[data-stream-board="divisions"] #boards .board[data-board="divisions"],
+.broadcast-theme.stream-mode #boards .s16-grid{
+ position:fixed!important;top:var(--stream-fixed-top,160px)!important;
+ left:var(--stream-fixed-left,14px)!important;right:var(--stream-fixed-right,14px)!important;
+ bottom:auto!important;width:auto!important;height:var(--stream-grid-height,60vh)!important;
+ max-width:none!important;min-width:0!important;max-height:none!important;min-height:0!important;
+ margin:0!important;padding:0!important;box-sizing:border-box!important;
+ display:grid!important;align-items:stretch!important;align-content:stretch!important;
+}
+.broadcast-theme.stream-mode #boards .broadcast-meter,
+.broadcast-theme.stream-mode #boards .s16-top{
+ position:fixed!important;top:calc(var(--stream-fixed-top,160px) - 44px)!important;
+ left:var(--stream-fixed-left,14px)!important;right:var(--stream-fixed-right,14px)!important;
+ width:auto!important;box-sizing:border-box!important;margin:0!important;
+}
+.broadcast-theme.stream-mode #boards .s16-progress{
+ position:fixed!important;top:calc(var(--stream-fixed-top,160px) - 8px)!important;
+ left:var(--stream-fixed-left,14px)!important;right:var(--stream-fixed-right,14px)!important;
+ width:auto!important;margin:0!important;
+}
+.broadcast-theme.stream-mode #boards .s16-note{display:none!important}
+.broadcast-theme.stream-mode[data-stream-board="pairs"] #boards .board[data-board="divisions"],
+.broadcast-theme.stream-mode[data-stream-board="pairs"] #boards .broadcast-meter:has(+.board[data-board="divisions"]){display:none!important}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) .stream-status{
+ position:fixed;top:calc(var(--stream-fixed-top,160px) + var(--stream-grid-height,60vh) + 3px);
+ left:14px;right:14px;pointer-events:none;
+}
