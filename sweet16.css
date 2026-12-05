@@ -36,3 +36,14 @@
 .s16-matrix-reveal .s16-reveal-plus,.s16-matrix-reveal .s16-question{font-size:clamp(10px,2vh,18px);line-height:1;text-align:center}
 .s16-matrix-reveal .s16-reveal-card.rolling{box-shadow:inset 0 0 12px #f0c46a45;border-color:#f2cd7d}
 @media(max-width:520px){.s16-reveal.s16-matrix-reveal{padding:4px 5px;gap:3px}.s16-matrix-reveal .s16-reveal-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;padding:0 4px}.s16-matrix-reveal .s16-reveal-card-head{gap:4px}.s16-matrix-reveal .s16-reveal-slot{grid-template-columns:minmax(0,1fr)}.s16-matrix-reveal .s16-reveal-slot small{display:none}.s16-matrix-reveal .s16-reveal-logos{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr)}}
+
+
+/* Match the regular board hover ring, independent of theme initialization. */
+#boards .s16-grid .s16-tile{transition:border-color .16s ease,box-shadow .16s ease;outline:none}
+#boards .s16-grid .s16-tile.s16-editable{cursor:pointer}
+#boards .s16-grid .s16-tile>img,#boards .s16-grid .s16-light{pointer-events:none}
+#boards .s16-grid .s16-tile:hover,#boards .s16-grid .s16-tile:focus-within,#boards .s16-grid .s16-tile:focus-visible{
+ border-color:#7BAFD4!important;outline:1px solid #7BAFD4!important;outline-offset:-1px;
+ box-shadow:0 0 0 1px #7BAFD455,0 0 12px #7BAFD466,inset 0 0 8px #7BAFD41c!important;
+ transform:none!important;
+}
