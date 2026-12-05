@@ -699,6 +699,7 @@ function buildTabs() {
     nav.appendChild(btn);
   });
 
+  const sweet=document.createElement("button");sweet.type="button";sweet.dataset.viewBtn="sweet16";sweet.setAttribute("role","tab");sweet.textContent="Sweet 16";sweet.onclick=()=>setTab("sweet16");nav.appendChild(sweet);
   /* HISTORY sits last, after the boards. It is not in BOARDS because it
      has no boxes to draw - but it belongs on the same row of tabs. */
   const hist = document.createElement("button");
@@ -738,6 +739,15 @@ function setCompact(on) {
 }
 
 function setTab(tabId) {
+  if(tabId==="sweet16"){
+    currentTab=tabId;setCompact(false);
+    document.querySelectorAll("[data-view-btn]").forEach(b=>{const on=b.dataset.viewBtn===tabId;b.className=on?"on":"";b.setAttribute("aria-selected",String(on));});
+    $("boardTitle").textContent="Sweet 16";$("boardSub").textContent="16 chosen teams + 16 randomly assigned bonus teams";$("filter").value="";$("count").textContent="32 teams";$("saved").textContent="";
+    for(const id of ["resetBoard","exportCsv","clearAll","filter"]) {const e=$(id);if(e)e.disabled=true;}
+    if(typeof sweet16Open==="function")sweet16Open();return;
+  }
+  for(const id of ["resetBoard","exportCsv","clearAll","filter"]) {const e=$(id);if(e)e.disabled=false;}
+
   /* THE HISTORY TAB IS NOT A BOARD. It has no boxes, nothing to type on
      and nothing to reset, so it is handled before the board lookups -
      which would otherwise fall through to the first board and draw that
@@ -1879,6 +1889,7 @@ function buildGiveawayWheel() {
 }
 
 function renderBoards() {
+  if(currentTab==="sweet16"){if(typeof sweet16Refresh==="function")sweet16Refresh();return;}
   const host = $("boards");
 
   /* ---------- THE PAGES THAT ARE NOT BOARDS ARE LEFT ALONE ----------
@@ -2091,6 +2102,7 @@ function paintBuyerPlate(tile, list) {
 }
 
 function refreshBoards() {
+  if(currentTab==="sweet16"){if(typeof sweet16Refresh==="function")sweet16Refresh();return;}
   targetsOnTab(currentTab).forEach(function (t) {
     const tile = tileFor(t.id);
     if (!tile) return;
