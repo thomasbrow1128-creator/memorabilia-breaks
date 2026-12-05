@@ -75,21 +75,21 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 
 
 /* Broadcast bottom line — claimed spots, scoped to Teams and Pairs. */
-.broadcast-theme.has-break-ticker{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+.broadcast-theme.has-break-ticker{padding-bottom:calc(38px + env(safe-area-inset-bottom,0px))}
 .broadcast-ticker[hidden]{display:none!important}
-.broadcast-ticker{position:fixed;left:0;right:0;bottom:0;z-index:80;display:flex;align-items:stretch;height:calc(58px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:linear-gradient(180deg,#152744,#080f20);border-top:2px solid #4e95ff;box-shadow:0 -5px 24px #0008;color:#f2f7ff;font-family:inherit}
-.ticker-label{display:flex;flex:none;gap:9px;align-items:center;justify-content:center;padding:0 19px;background:linear-gradient(115deg,#1749a1,#225fc4);border-right:1px solid #78aeff;font-size:11px;line-height:1.15;font-weight:900;letter-spacing:.09em}
-.ticker-dot{height:8px;width:8px;flex:none;border-radius:50%;background:#7effd0;box-shadow:0 0 9px #7effd0}
+.broadcast-ticker{position:fixed;left:0;right:0;bottom:0;z-index:80;display:flex;align-items:stretch;height:calc(30px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:linear-gradient(180deg,#152744,#080f20);border-top:1px solid #4e95ff;box-shadow:0 -5px 24px #0008;color:#f2f7ff;font-family:inherit}
+.ticker-label{display:flex;flex:none;gap:5px;align-items:center;justify-content:center;padding:0 10px;background:linear-gradient(115deg,#1749a1,#225fc4);border-right:1px solid #78aeff;font-size:8px;line-height:1.05;font-weight:900;letter-spacing:.09em}
+.ticker-dot{height:5px;width:5px;flex:none;border-radius:50%;background:#7effd0;box-shadow:0 0 9px #7effd0}
 .ticker-window{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center}
 .ticker-track,.ticker-group{display:flex;align-items:center;width:max-content;flex:none}
 .ticker-track{will-change:transform}
-.ticker-item{display:flex;align-items:center;gap:12px;flex:none;min-height:44px;padding:0 24px;border-right:1px solid #718eb950;white-space:nowrap;font-size:14px}
-.ticker-item img{display:block;width:52px;height:38px;object-fit:contain;filter:drop-shadow(0 2px 3px #0007)}
-.ticker-item strong{font-size:13px;font-weight:750;color:#f0f5ff}
-.ticker-claimed{font-size:9px;font-weight:800;letter-spacing:.08em;color:#9eb4d6}
-.ticker-user{color:#f7cf79;font-weight:800;font-size:15px}
+.ticker-item{display:flex;align-items:center;gap:7px;flex:none;min-height:26px;padding:0 14px;border-right:1px solid #718eb950;white-space:nowrap;font-size:14px}
+.ticker-item img{display:block;width:30px;height:23px;object-fit:contain;filter:drop-shadow(0 2px 3px #0007)}
+.ticker-item strong{font-size:11px;font-weight:750;color:#f0f5ff}
+.ticker-claimed{font-size:8px;font-weight:800;letter-spacing:.08em;color:#9eb4d6}
+.ticker-user{color:#f7cf79;font-weight:800;font-size:12px}
 .ticker-empty{font-size:13px;color:#c1d1e9}
-.ticker-pause{flex:none;align-self:stretch;width:40px;cursor:pointer;background:#101e35;color:#dceaff;border:0;border-left:1px solid #718eb950;font:700 15px system-ui}
+.ticker-pause{flex:none;align-self:stretch;width:25px;cursor:pointer;background:#101e35;color:#dceaff;border:0;border-left:1px solid #718eb950;font:700 11px system-ui}
 .ticker-pause:focus-visible{outline:2px solid #8ec5ff;outline-offset:-3px}
-@media(max-width:600px){.ticker-label{padding:0 9px;font-size:9px;gap:5px}.ticker-item{gap:8px;padding:0 15px}.ticker-item img{width:38px;height:32px}.ticker-item strong{font-size:12px}.ticker-user{font-size:13px}.ticker-pause{width:32px}}
+@media(max-width:600px){.ticker-label{padding:0 6px;font-size:8px;gap:4px}.ticker-item{gap:5px;padding:0 9px}.ticker-item img{width:25px;height:20px}.ticker-item strong{font-size:10px}.ticker-user{font-size:11px}.ticker-pause{width:24px}}
 @media(prefers-reduced-motion:reduce){.ticker-window{overflow-x:auto}.ticker-track{will-change:auto}.ticker-group[aria-hidden="true"],.ticker-item[aria-hidden="true"]{display:none}}
