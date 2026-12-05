@@ -45,7 +45,7 @@ Deno.serve(async(req:Request)=>{
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
  if(!(await validPinSession(input.session)))return reply({error:"Operator PIN required"},401);
  if(input.action==="session_check")return reply({ok:true});
- if(!["orders","rates","label","eligible","purchase","history","winner","winner_label"].includes(input.action))return reply({error:"Unsupported action"},400);
+ if(!["orders","rates","label","eligible","purchase","history","winner","winner_label","print_queue"].includes(input.action))return reply({error:"Unsupported action"},400);
  stage="Shipping operation";
  let token="";
  if(!["history","winner"].includes(input.action)){
@@ -59,6 +59,32 @@ Deno.serve(async(req:Request)=>{
  const dbHeaders={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
  if(input.action==="history"){const hr=await fetch(url+"/rest/v1/shipping_purchase_history?select=order_id,service_id,status,package_id,request_id,created_at&order=created_at.desc&limit=100",{headers:dbHeaders});if(!hr.ok)return reply({error:"History unavailable"},502);return reply({ok:true,history:await hr.json()});}
  const validId=(v:unknown)=>typeof v==="string"&&/^\d{1,32}$/.test(v);
+ if(input.action==="print_queue"){
+ stage="Printable package search";
+ const status=input.package_status==="TO_FULFILL"?"TO_FULFILL":"PROCESSING";
+ const call=async(path:string,query:Record<string,string>,payload?:unknown)=>{
+ const q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),...query};
+ const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,secret);
+ const response=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw});
+ const d=await response.json();if(!response.ok||String(d.code)!=="0")throw Error("TikTok package lookup rejected ("+String(d.code)+")");return d.data;
+ };
+ const query:Record<string,string>={page_size:"20",sort_field:"update_time",sort_order:"DESC"};
+ if(typeof input.page_token==="string"&&input.page_token.length<4096&&input.page_token)query.page_token=input.page_token;
+ const data=await call("/fulfillment/202309/packages/search",query,{package_status:status});
+ if(!Array.isArray(data?.packages))return reply({error:"Unexpected package search response"},502);
+ const rows:any[]=[];let failed=0;
+ const candidates=data.packages.filter((v:any)=>validId(v.id));
+ for(let i=0;i<candidates.length;i+=4){
+ const batch=await Promise.all(candidates.slice(i,i+4).map(async(v:any)=>{
+ try{const d=await call("/fulfillment/202309/packages/"+v.id,{});
+ if(d.shipping_type!=="TIKTOK"||d.package_sub_status!=="RTS"||!["TO_FULFILL","PROCESSING"].includes(d.package_status))return null;
+ return {id:v.id,orders:(d.orders||v.orders||[]).map((o:any)=>String(o.id)).filter(validId),tracking_number:d.tracking_number||"",shipping_provider_name:d.shipping_provider_name||v.shipping_provider_name||"",create_time:d.create_time||v.create_time||0,print_status:"UNKNOWN"};
+ }catch{failed++;return null;}
+ }));rows.push(...batch.filter(Boolean));
+ }
+ return reply({ok:true,packages:rows,failed,next_page_token:data.next_page_token||"",package_status:status,print_status_source:"not_exposed"});
+ }
+
  const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
  const userKey=(v:unknown)=>typeof v==="string"?v.trim().replace(/^@/,"").split("$")[0].toLowerCase():"";
  async function readWinner(id:unknown){
