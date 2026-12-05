@@ -24,6 +24,56 @@ schedule();
 toggle.onclick=()=>setStream(!body.classList.contains("stream-mode"));
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&body.classList.contains("stream-mode"))setStream(false);});
 controls.append(toggle);
+const ticker=document.createElement("aside");
+ticker.className="broadcast-ticker";ticker.hidden=true;ticker.setAttribute("aria-label","Current break claims");
+ticker.innerHTML='<div class="ticker-label"><span class="ticker-dot"></span><span>BREAK<br>TRACKER</span></div><div class="ticker-window"><div class="ticker-track"></div></div><button type="button" class="ticker-pause" aria-label="Pause ticker" aria-pressed="false">Ⅱ</button>';
+body.append(ticker);
+const viewport=ticker.querySelector(".ticker-window"),track=ticker.querySelector(".ticker-track"),pause=ticker.querySelector(".ticker-pause");
+let paused=false,signature="",tickerAnimation=null;
+pause.onclick=()=>{paused=!paused;pause.textContent=paused?"▶":"Ⅱ";pause.setAttribute("aria-pressed",String(paused));pause.setAttribute("aria-label",paused?"Resume ticker":"Pause ticker");if(tickerAnimation){if(paused)tickerAnimation.pause();else tickerAnimation.play();}};
+function animateTicker(){
+ if(tickerAnimation)tickerAnimation.cancel();tickerAnimation=null;
+ const group=track.firstElementChild;if(!group||ticker.hidden)return;
+ const width=group.getBoundingClientRect().width;
+ if(width>0&&track.animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+ tickerAnimation=track.animate([{transform:"translateX(0)"},{transform:"translateX(-"+width+"px)"}],{duration:Math.max(6000,width/65*1000),iterations:Infinity,easing:"linear"});
+ if(paused)tickerAnimation.pause();
+ }
+}
+function updateTicker(){
+ const boardPage=document.getElementById("boardsPage");
+ const grid=host.querySelector('.board[data-board="teams"],.board[data-board="pairs"]');
+ const visible=!!grid&&(!boardPage||getComputedStyle(boardPage).display!=="none");
+ ticker.hidden=!visible;body.classList.toggle("has-break-ticker",visible);
+ if(!visible){if(tickerAnimation)tickerAnimation.cancel();tickerAnimation=null;signature="";return;}
+ const items=[];
+ for(const tile of grid.querySelectorAll(".tile.taken[data-target]")){
+ const target=tile.dataset.target;const logo=tile.querySelector(".teamlogo");
+ let rows=[];try{if(typeof usersOn==="function")rows=usersOn(target);}catch(_){}
+ if(rows.length){for(const row of rows){items.push({target,logo:logo?logo.getAttribute("src"):"",username:typeof buyerOnly==="function"?buyerOnly(row.username):String(row.username||"").split("$")[0],time:Date.parse(row.created_at||"")||0});}}
+ else{for(const node of tile.querySelectorAll(".buynames .buyname:not(.buyopen)"))items.push({target,logo:logo?logo.getAttribute("src"):"",username:node.textContent,time:0});}
+ }
+ items.sort((a,b)=>b.time-a.time);
+ const next=JSON.stringify([grid.dataset.board,items]);if(next===signature)return;signature=next;
+ const group=document.createElement("div");group.className="ticker-group";
+ if(!items.length){const empty=document.createElement("span");empty.className="ticker-item ticker-empty";empty.textContent="Awaiting the first claim • Pick your spot";group.append(empty);}
+ else for(const item of items){
+ const el=document.createElement("span");el.className="ticker-item";
+ if(item.logo){const img=document.createElement("img");img.src=item.logo;img.alt="";img.onerror=()=>img.remove();el.append(img);}
+ const name=document.createElement("strong");name.textContent=item.target;
+ const word=document.createElement("span");word.className="ticker-claimed";word.textContent="CLAIMED BY";
+ const user=document.createElement("b");user.className="ticker-user";user.textContent="@"+String(item.username).replace(/^@+/,"");
+ el.append(name,word,user);group.append(el);
+ }
+ track.replaceChildren(group);
+ // Repeat enough items to fill the viewport, then duplicate the entire group for a seamless loop.
+ const originals=Array.from(group.children);const initial=group.getBoundingClientRect().width;
+ const copies=Math.min(32,Math.max(1,Math.ceil(viewport.clientWidth/Math.max(1,initial))+1));
+ for(let i=1;i<copies;i++)for(const node of originals){const clone=node.cloneNode(true);clone.setAttribute("aria-hidden","true");group.append(clone);}
+ const duplicate=group.cloneNode(true);duplicate.setAttribute("aria-hidden","true");track.append(duplicate);animateTicker();
+}
+let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{signature="";schedule();},160);});
+const boardPage=document.getElementById("boardsPage");if(boardPage)new MutationObserver(()=>schedule()).observe(boardPage,{attributes:true,attributeFilter:["style","hidden"]});
 let scheduled=false;const previous=new Map();
 function update(){scheduled=false;const active=new Set();
 for(const grid of host.querySelectorAll('.board[data-board="teams"],.board[data-board="pairs"],.board[data-board="divisions"]')){
@@ -42,6 +92,7 @@ const values=[tiles.length-sold,sold,tiles.length];summary.querySelectorAll("b")
 }
 for(const k of previous.keys())if(!active.has(k))previous.delete(k);
 blocked=blocked.filter(n=>n.isConnected);
+updateTicker();
 }
 function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(update);}}
 new MutationObserver(schedule).observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});schedule();
