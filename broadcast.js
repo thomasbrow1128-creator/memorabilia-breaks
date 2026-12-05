@@ -14,15 +14,15 @@ controls.append(select);
 const host=document.getElementById("boards"),header=document.querySelector("header");
 if(host){
 const toggle=document.createElement("button");toggle.type="button";toggle.textContent="Stream Mode";toggle.setAttribute("aria-pressed","false");
-let blocked=[];
+
 function setStream(on){
-body.classList.toggle("stream-mode",on);toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
+body.classList.toggle("stream-mode",on);if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
 if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
-else{for(const node of blocked)node.inert=false;blocked=[];}
+
 schedule();
 }
 toggle.onclick=()=>setStream(!body.classList.contains("stream-mode"));
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&body.classList.contains("stream-mode"))setStream(false);});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.defaultPrevented&&!e.target.closest("input,textarea,select,.chipeditor")&&body.classList.contains("stream-mode"))setStream(false);});
 controls.append(toggle);
 const switcher=document.createElement("nav");switcher.className="stream-switcher";switcher.setAttribute("aria-label","Switch stream board");
 for(const [id,label] of [["teams","Teams"],["pairs","Pairs"],["divisions","Divisions"],["giveaway","Giveaway"]]){
@@ -30,6 +30,11 @@ const b=document.createElement("button");b.type="button";b.dataset.streamBoard=i
 b.onclick=()=>{const source=document.querySelector('#tabs [data-view-btn="'+id+'"]');if(source){source.click();window.scrollTo(0,0);schedule();}};switcher.append(b);
 }
 controls.prepend(switcher);
+const entriesPanel=document.getElementById("entries")?.closest(".panel");
+const status=document.getElementById("saved");
+if(status&&entriesPanel){const line=document.createElement("div");line.className="stream-status";line.setAttribute("role","status");host.after(line);const sync=()=>{line.textContent=status.textContent||"";};new MutationObserver(sync).observe(status,{childList:true,subtree:true,characterData:true});sync();
+const drawer=document.createElement("button");drawer.type="button";drawer.textContent="Entries";drawer.setAttribute("aria-expanded","false");controls.append(drawer);entriesPanel.classList.add("stream-entries-panel");drawer.onclick=()=>{const open=body.classList.toggle("stream-entries-open");drawer.setAttribute("aria-expanded",String(open));};}
+
 function fitStream(){
  const on=body.classList.contains("stream-mode");
  const id=typeof currentTab!=="undefined"?currentTab:"";
@@ -41,7 +46,7 @@ function fitStream(){
  const rect=host.getBoundingClientRect();
  const meter=grid.previousElementSibling;
  const extra=meter&&meter.classList.contains("broadcast-meter")?meter.getBoundingClientRect().height:0;
- const height=Math.max(100,window.innerHeight-rect.top-extra-48);
+ const height=Math.max(100,window.innerHeight-rect.top-extra-72);
  const value=Math.floor(height)+"px";
  if(host.style.getPropertyValue("--stream-grid-height")!==value)host.style.setProperty("--stream-grid-height",value);
 }
@@ -113,14 +118,14 @@ let status=tile.querySelector(".broadcast-status");if(!status){status=document.c
 const label=taken?"SOLD":"AVAILABLE";if(status.textContent!==label)status.textContent=label;
 if(taken&&previous.get(key)===false&&tile.animate&&body.dataset.motion!=="still"&&!matchMedia("(prefers-reduced-motion: reduce)").matches)tile.animate([{outline:"2px solid #6fffd1",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:950});
 previous.set(key,taken);
-if(body.classList.contains("stream-mode")&&!tile.inert){tile.inert=true;blocked.push(tile);}
+
 }
 let summary=grid.previousElementSibling;
 if(!summary||!summary.classList.contains("broadcast-meter")){summary=document.createElement("div");summary.className="broadcast-meter";summary.innerHTML='<div class="broadcast-summary"><span class="available"><b></b>Available</span><span><b></b>Sold</span><span><b></b>Total</span></div><div class="broadcast-progress"><i></i></div>';grid.before(summary);}
 const values=[tiles.length-sold,sold,tiles.length];summary.querySelectorAll("b").forEach((b,i)=>{if(b.textContent!==String(values[i]))b.textContent=values[i];});summary.querySelector("i").style.width=(100*sold/tiles.length)+"%";
 }
 for(const k of previous.keys())if(!active.has(k))previous.delete(k);
-blocked=blocked.filter(n=>n.isConnected);
+
 fitStream();
 updateTicker();
 }
