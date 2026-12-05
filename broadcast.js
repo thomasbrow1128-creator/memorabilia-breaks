@@ -16,7 +16,7 @@ if(host){
 const toggle=document.createElement("button");toggle.type="button";toggle.textContent="Stream Mode";toggle.setAttribute("aria-pressed","false");
 
 function setStream(on){
-body.classList.toggle("stream-mode",on);if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
+body.classList.toggle("stream-mode",on);streamFrameKey="";if(!on){body.classList.remove("stream-entries-open");controls.querySelector("[aria-expanded]")?.setAttribute("aria-expanded","false");}toggle.textContent=on?"Exit Stream Mode":"Stream Mode";toggle.setAttribute("aria-pressed",String(on));
 if(on){if(typeof currentTab!=="undefined"&&!["teams","pairs","divisions","giveaway","sweet16"].includes(currentTab)){document.querySelector('#tabs [data-view-btn="teams"]')?.click();}if(typeof showPage==="function")showPage("boards");window.scrollTo(0,0);const filter=document.getElementById("filter");if(filter&&filter.value){filter.value="";filter.dispatchEvent(new Event("input",{bubbles:true}));}}
 
 schedule();
@@ -35,23 +35,30 @@ const status=document.getElementById("saved");
 if(status&&entriesPanel){const line=document.createElement("div");line.className="stream-status";line.setAttribute("role","status");host.after(line);const sync=()=>{line.textContent=status.textContent||"";};new MutationObserver(sync).observe(status,{childList:true,subtree:true,characterData:true});sync();
 const drawer=document.createElement("button");drawer.type="button";drawer.textContent="Entries";drawer.setAttribute("aria-expanded","false");controls.append(drawer);entriesPanel.classList.add("stream-entries-panel");drawer.onclick=()=>{const open=body.classList.toggle("stream-entries-open");drawer.setAttribute("aria-expanded",String(open));};}
 
+let streamFrameKey='',streamFrameTop=0;
 function fitStream(){
  const on=body.classList.contains("stream-mode");
  const id=typeof currentTab!=="undefined"?currentTab:"";
  body.dataset.streamBoard=on?id:"";
  for(const b of switcher.children){const active=b.dataset.streamBoard===id;b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active));}
- if(!on)return;
- if(!["teams","pairs","divisions","sweet16"].includes(id))return;
+ if(!on||!["teams","pairs","divisions","sweet16"].includes(id))return;
  const grid=id==="sweet16"?host.querySelector(".s16-grid"):host.querySelector('.board[data-board="'+id+'"]');
  if(!grid)return;
- const rect=host.getBoundingClientRect();
- const narrow=matchMedia("(max-width:600px)").matches;
- const rows=narrow?8:4;
- const logo=Math.min(100,Math.max(55,window.innerWidth*.08));
- const natural=rows*(logo+38)+(rows-1)*6;
- const height=Math.max(100,Math.min(natural,window.innerHeight-rect.top-44-72));
- const value=Math.floor(height)+"px";
- if(host.style.getPropertyValue("--stream-grid-height")!==value)host.style.setProperty("--stream-grid-height",value);
+ const page=document.getElementById("boardsPage"),head=page.querySelector(".boardhead");
+ // Use a fixed viewport frame, never the current board's measured height.
+ const narrow=window.innerWidth<=600,rows=narrow?8:4;
+ const natural=rows*(Math.min(100,Math.max(55,window.innerWidth*.08))+38)+(rows-1)*6;
+ const top=Math.ceil(Math.max(110,header.getBoundingClientRect().bottom+126));
+ // Header controls are identical across tabs; retain the first top until resize.
+ const key=window.innerWidth+"x"+window.innerHeight;
+ if(streamFrameKey!==key){streamFrameKey=key;streamFrameTop=top;}
+ const height=Math.max(100,Math.min(natural,window.innerHeight-streamFrameTop-64));
+ const set=(k,v)=>{if(host.style.getPropertyValue(k)!==v)host.style.setProperty(k,v);};
+ set("--stream-fixed-top",streamFrameTop+"px");
+ set("--stream-grid-height",Math.floor(height)+"px");
+ const pageRect=page.getBoundingClientRect();
+ set("--stream-fixed-left",Math.max(8,Math.round(pageRect.left+14))+"px");
+ set("--stream-fixed-right",Math.max(8,Math.round(window.innerWidth-pageRect.right+14))+"px");
 }
 function alignTicker(grid){
  if(!grid)return;
