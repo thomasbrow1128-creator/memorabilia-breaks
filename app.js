@@ -868,6 +868,8 @@ if (typeof sbWatchGiveaway !== "function" && typeof sbWatchTable === "function")
 function buildTile(t) {
   const tile = document.createElement("div");
   tile.className = "tile";
+  const sweetStyle=t.board==="teams";
+  if(sweetStyle)tile.classList.add("teams-sweet-card");
   tile.dataset.target = t.id;
   tile.dataset.search = (t.name + " " + t.abbr).toLowerCase();
 
@@ -892,7 +894,7 @@ function buildTile(t) {
   if (t.image) {
     const logo = document.createElement("img");
     logo.className = "teamlogo";
-    logo.src = t.image;
+    logo.src = sweetStyle&&t.id==="Tennessee Titans"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":t.image;
     logo.alt = t.name;
     logo.loading = "lazy";
     logo.decoding = "async";
@@ -1070,6 +1072,30 @@ function buildTile(t) {
     if (usersOn(t.id).length) openPanel();
   });
 
+  if(sweetStyle){
+    const label=document.createElement("span");label.className="teams-sweet-caption";label.textContent="Enter username";tile.append(label);
+    const hit=document.createElement("button");hit.type="button";hit.className="teams-sweet-hit";hit.setAttribute("aria-label","Assign or edit "+t.name);tile.append(hit);
+    hit.addEventListener("click",function(ev){
+      ev.preventDefault();ev.stopPropagation();
+      if(document.querySelector("dialog.teams-sweet-editor[open]"))return;
+      const original=holder(),originalId=original?.id,originalName=original?.username;
+      const dialog=document.createElement("dialog");dialog.className="s16-editor teams-sweet-editor";
+      const form=document.createElement("form"),title=document.createElement("h3");title.textContent=t.name;
+      const field=document.createElement("input");field.type="text";field.value=originalName||"";field.placeholder="Enter username or name$item";field.required=true;field.autocomplete="off";field.spellcheck=false;field.setAttribute("aria-label","Username for "+t.name);
+      const actions=document.createElement("div");actions.className="s16-editor-actions";
+      const save=document.createElement("button");save.type="submit";save.className="s16-btn";save.textContent=original?"Save":"Assign";actions.append(save);
+      const message=document.createElement("p");message.setAttribute("role","status");
+      const unchanged=()=>{const now=holder();return now?.id===originalId&&now?.username===originalName;};
+      const stale=()=>{message.textContent="This team changed. Close and reopen the editor.";};
+      if(original){
+        const remove=document.createElement("button");remove.type="button";remove.className="s16-btn";remove.textContent="Remove";remove.onclick=()=>{if(!unchanged()){stale();return;}if(confirm("Remove this username from "+t.name+"?")){dialog.close();editDel.click();}};actions.append(remove);
+      }
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="s16-btn";cancel.textContent="Cancel";cancel.onclick=()=>dialog.close();actions.append(cancel);
+      form.append(title,field,actions,message);dialog.append(form);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+      form.onsubmit=ev=>{ev.preventDefault();if(!unchanged()){stale();return;}const value=normalizeName(field.value);if(!value)return;dialog.close();if(original){editInput.value=value;commitEdit();}else addUser(t.id,value,tile);};
+      dialog.showModal();field.focus();field.select();
+    });
+  }
   return tile;
 }
 
