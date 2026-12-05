@@ -116,6 +116,11 @@ let sold=0;
 for(const tile of tiles){const taken=tile.classList.contains("taken"),key=tile.dataset.target;active.add(key);if(taken)sold++;
 let status=tile.querySelector(".broadcast-status");if(!status){status=document.createElement("div");status.className="broadcast-status";tile.insertBefore(status,tile.querySelector(".addbar")||null);}
 const label=taken?"SOLD":"AVAILABLE";if(status.textContent!==label)status.textContent=label;
+tile.title=key+" — "+(taken?"claimed; click to edit":"available; enter username and press Enter");
+const field=tile.querySelector(".addbar input");if(field&&!taken){field.placeholder="Enter username";field.title="Type username or name$item and press Enter";}
+const submit=tile.querySelector(".addbar button");if(submit)submit.setAttribute("aria-label","Assign "+key);
+if(key==="Tennessee Titans"){const logo=tile.querySelector(".teamlogo");if(logo&&!logo.dataset.cleanTitans){logo.dataset.cleanTitans="1";logo.src="https://a.espncdn.com/i/teamlogos/nfl/500/ten.png";}}
+
 if(taken&&previous.get(key)===false&&tile.animate&&body.dataset.motion!=="still"&&!matchMedia("(prefers-reduced-motion: reduce)").matches)tile.animate([{outline:"2px solid #6fffd1",outlineOffset:"-2px"},{outline:"2px solid transparent",outlineOffset:"-2px"}],{duration:950});
 previous.set(key,taken);
 
