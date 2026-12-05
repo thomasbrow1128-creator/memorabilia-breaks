@@ -35,14 +35,20 @@ function render(){
  const bonuses=new Map(results.map(r=>[r.bonus,r]));
  for(const t of TEAMS){const c=t.abbr,paid=state?.claims?.[c],bonus=bonuses.get(c),tile=node("div","s16-tile "+(paid?"paid":bonus?"bonus":count===16?"reserved":"open"));tile.dataset.team=c;
  const light=node("span","s16-light");tile.append(light);const img=logo(c);tile.append(img);const footer=node("div","s16-footer");tile.append(footer);
- if(paid||bonus){footer.append(node("span","s16-owner",user(paid||bonus.username)));light.title=paid?"Paid team":"Random bonus team";if(!final&&paid){tile.classList.add("s16-editable");tile.setAttribute("aria-label","Edit "+t.city+" "+t.name+" for "+user(paid));tile.tabIndex=0;tile.title="Click to edit or remove paid claim";const edit=()=>{if(busy||animating)return;const val=prompt("Edit username for "+t.city+" "+t.name+" (leave blank to remove)",paid);if(val===null)return;if(!val.trim()){if(confirm("Remove this paid spot?"))mutate("remove",{team:c});}else mutate("rename",{team:c,username:val.trim().replace(/^@+/,"")});};tile.onclick=edit;tile.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();edit();}};}}
- else if(state&&count<16){const form=node("form");const field=node("input");field.placeholder="Enter username";field.required=true;field.maxLength=100;field.autocomplete="off";field.setAttribute("aria-label","Username for "+t.city+" "+t.name);form.append(field);form.onsubmit=e=>{e.preventDefault();const name=field.value.trim().replace(/^@+/,"");if(name)mutate("claim",{team:c,username:name});};footer.append(form);light.title="Available";
- tile.tabIndex=0;tile.classList.add("s16-editable");tile.setAttribute("aria-label","Assign "+t.city+" "+t.name);tile.title="Click anywhere to enter a username";
- tile.onclick=e=>{if(busy||animating||e.target.closest("input,button"))return;field.focus();field.select();};
- tile.onkeydown=e=>{if(e.target===tile&&(e.key==="Enter"||e.key===" ")){e.preventDefault();field.focus();field.select();}};
- }
- else footer.append(node("span","s16-reserved",loaded?"Bonus pool":"Loading…"));
- if(final){tile.title="Finalized assignment — replay or reset the round";}
+ if(paid||bonus){footer.append(node("span","s16-owner",user(paid||bonus.username)));light.title=paid?"Paid team":"Random bonus team";}
+ else footer.append(node("span","s16-reserved",!state?"Loading…":count===16?"Bonus pool":"Enter username"));
+ const editable=!!state&&!final&&(!!paid||count<16);
+ if(editable){
+  tile.classList.add("s16-editable");
+  const hit=node("button","s16-hit");hit.type="button";hit.setAttribute("aria-label",(paid?"Edit ":"Assign ")+t.city+" "+t.name);tile.append(hit);
+  hit.onclick=()=>{
+   if(busy||animating)return;
+   const dialog=node("dialog","s16-editor");const form=node("form");const title=node("h3","",t.city+" "+t.name);const field=node("input");field.value=paid||"";field.placeholder="Enter username";field.required=true;field.maxLength=100;field.autocomplete="off";field.setAttribute("aria-label","Username");
+   const actions=node("div","s16-editor-actions");const save=node("button","s16-btn",paid?"Save":"Assign");save.type="submit";actions.append(save);
+   if(paid)actions.append(button("Remove",()=>{if(confirm("Remove this paid spot?")){dialog.close();mutate("remove",{team:c});}}));
+   actions.append(button("Cancel",()=>dialog.close()));form.append(title,field,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});form.onsubmit=e=>{e.preventDefault();const name=field.value.trim().replace(/^@+/,"");if(!name)return;dialog.close();mutate(paid?"rename":"claim",{team:c,username:name});};dialog.showModal();field.focus();field.select();
+  };
+ }else if(final){tile.title="Finalized assignment — replay or reset the round";}
  grid.append(tile);}
  const status=node("p","s16-note",final?"Draw saved • Gold = paid • Blue = bonus":count===16?"All paid spots filled. Start the live draw when ready.":"Choose any 16 teams. The remaining 16 become random bonus teams.");status.id="s16-note";status.setAttribute("role","status");wrap.append(status);
  if(final){const pairs=node("div","s16-pairs");for(const r of results){const p=node("div","s16-pair");p.append(logo(r.paid),node("span","","+"),logo(r.bonus),node("strong","",user(r.username)));pairs.append(p);}wrap.append(pairs);}
