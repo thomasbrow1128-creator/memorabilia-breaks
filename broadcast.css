@@ -376,5 +376,5 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 /* Compact TKS Family signature, stationary beside the scrolling claims. */
 .broadcast-ticker .ticker-label{gap:6px;padding:0 10px 0 5px;background:linear-gradient(110deg,#09182c,#17375b);border-right:1px solid #7BAFD480}
 .broadcast-ticker .ticker-brand{display:block;width:34px;height:26px;flex:none;object-fit:contain;mix-blend-mode:screen;filter:drop-shadow(0 0 3px #7BAFD455)}
-.broadcast-ticker .ticker-family{font-size:12px;line-height:1;font-weight:800;letter-spacing:.025em;white-space:nowrap;color:#f0cf84;text-shadow:0 1px 4px #0008}
-@media(max-width:600px){.broadcast-ticker .ticker-label{padding:0 6px 0 3px;gap:3px}.broadcast-ticker .ticker-brand{width:28px;height:24px}.broadcast-ticker .ticker-family{font-size:10px}}
+.broadcast-ticker .ticker-family{font-family:inherit;font-size:8px;line-height:1.05;font-weight:900;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;color:#f2f7ff;text-shadow:none}
+@media(max-width:600px){.broadcast-ticker .ticker-label{padding:0 6px 0 3px;gap:3px}.broadcast-ticker .ticker-brand{width:28px;height:24px}.broadcast-ticker .ticker-family{font-size:8px}}
