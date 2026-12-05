@@ -605,6 +605,7 @@ Deno.serve(async (req) => {
     }
 
     const action = body.action;
+    if(action==="shipping_token_refresh"){await getToken();return json({ok:true});}
     const rawTarget = String(body.target || "");
     const team = TEAM_TARGETS.find(t=>t.full===rawTarget);
     const division = DIVISION_TARGETS.find(name=>name===rawTarget);
