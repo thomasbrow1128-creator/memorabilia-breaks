@@ -16,7 +16,7 @@ async function request(action,extra={}){
  let r=await send();if(r.status===401&&action!=="read"){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await send();}
  const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Sweet 16 request failed");return d.state;
 }
-async function read(force=false){if(busy||animating||!active())return;const run=++serial;try{const next=await request("read");if(run!==serial||busy||!active())return;const changed=!state||state.revision!==next.revision;state=next;loaded=true;if(force||changed){if(!force&&host().contains(document.activeElement)&&document.activeElement.matches("input"))return;render();}}catch(e){if(active())note(e.message);}}
+async function read(force=false){if(busy||animating||!active())return;const run=++serial;try{const next=await request("read");if(run!==serial||busy||!active())return;const changed=!state||state.revision!==next.revision;if(changed&&!force&&host().contains(document.activeElement)&&document.activeElement.matches("input"))return;state=next;loaded=true;if(force||changed)render();}catch(e){if(active())note(e.message);}}
 async function mutate(action,extra={},reveal=false){
  if(busy||animating||!state)return;busy=true;++serial;note("Saving…");
  try{state=await request(action,extra);if(active()){render();if(reveal)await play();}}
@@ -35,9 +35,14 @@ function render(){
  const bonuses=new Map(results.map(r=>[r.bonus,r]));
  for(const t of TEAMS){const c=t.abbr,paid=state?.claims?.[c],bonus=bonuses.get(c),tile=node("div","s16-tile "+(paid?"paid":bonus?"bonus":count===16?"reserved":"open"));tile.dataset.team=c;
  const light=node("span","s16-light");tile.append(light);const img=logo(c);tile.append(img);const footer=node("div","s16-footer");tile.append(footer);
- if(paid||bonus){footer.append(node("span","s16-owner",user(paid||bonus.username)));light.title=paid?"Paid team":"Random bonus team";if(!final&&paid){tile.tabIndex=0;tile.title="Click to edit or remove paid claim";const edit=()=>{if(busy||animating)return;const val=prompt("Edit username for "+t.city+" "+t.name+" (leave blank to remove)",paid);if(val===null)return;if(!val.trim()){if(confirm("Remove this paid spot?"))mutate("remove",{team:c});}else mutate("rename",{team:c,username:val.trim().replace(/^@+/,"")});};tile.onclick=edit;tile.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();edit();}};}}
- else if(state&&count<16){const form=node("form");const field=node("input");field.placeholder="Enter username";field.required=true;field.maxLength=100;field.autocomplete="off";field.setAttribute("aria-label","Username for "+t.city+" "+t.name);form.append(field);form.onsubmit=e=>{e.preventDefault();const name=field.value.trim().replace(/^@+/,"");if(name)mutate("claim",{team:c,username:name});};footer.append(form);light.title="Available";}
+ if(paid||bonus){footer.append(node("span","s16-owner",user(paid||bonus.username)));light.title=paid?"Paid team":"Random bonus team";if(!final&&paid){tile.classList.add("s16-editable");tile.setAttribute("aria-label","Edit "+t.city+" "+t.name+" for "+user(paid));tile.tabIndex=0;tile.title="Click to edit or remove paid claim";const edit=()=>{if(busy||animating)return;const val=prompt("Edit username for "+t.city+" "+t.name+" (leave blank to remove)",paid);if(val===null)return;if(!val.trim()){if(confirm("Remove this paid spot?"))mutate("remove",{team:c});}else mutate("rename",{team:c,username:val.trim().replace(/^@+/,"")});};tile.onclick=edit;tile.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();edit();}};}}
+ else if(state&&count<16){const form=node("form");const field=node("input");field.placeholder="Enter username";field.required=true;field.maxLength=100;field.autocomplete="off";field.setAttribute("aria-label","Username for "+t.city+" "+t.name);form.append(field);form.onsubmit=e=>{e.preventDefault();const name=field.value.trim().replace(/^@+/,"");if(name)mutate("claim",{team:c,username:name});};footer.append(form);light.title="Available";
+ tile.tabIndex=0;tile.classList.add("s16-editable");tile.setAttribute("aria-label","Assign "+t.city+" "+t.name);tile.title="Click anywhere to enter a username";
+ tile.onclick=e=>{if(busy||animating||e.target.closest("input,button"))return;field.focus();field.select();};
+ tile.onkeydown=e=>{if(e.target===tile&&(e.key==="Enter"||e.key===" ")){e.preventDefault();field.focus();field.select();}};
+ }
  else footer.append(node("span","s16-reserved",loaded?"Bonus pool":"Loading…"));
+ if(final){tile.title="Finalized assignment — replay or reset the round";}
  grid.append(tile);}
  const status=node("p","s16-note",final?"Draw saved • Gold = paid • Blue = bonus":count===16?"All paid spots filled. Start the live draw when ready.":"Choose any 16 teams. The remaining 16 become random bonus teams.");status.id="s16-note";status.setAttribute("role","status");wrap.append(status);
  if(final){const pairs=node("div","s16-pairs");for(const r of results){const p=node("div","s16-pair");p.append(logo(r.paid),node("span","","+"),logo(r.bonus),node("strong","",user(r.username)));pairs.append(p);}wrap.append(pairs);}
