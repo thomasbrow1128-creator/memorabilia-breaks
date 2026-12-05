@@ -15,3 +15,24 @@
 .s16-reveal-plus{color:#d4b568;font-size:clamp(11px,2vw,22px)}.s16-reveal-card.rolling{border-color:#f2cd7d;box-shadow:0 0 18px #f0c46a70,inset 0 0 18px #f0c46a15;background:linear-gradient(145deg,#28496c,#13243d)}.s16-reveal-card.rolling .bonus small{color:#f8d78b}.s16-reveal-card.revealed{border-color:#75bfff;background:linear-gradient(145deg,#173b5e,#0e263e)}.s16-reveal-card.revealed .bonus small{color:#9fd5ff}
 @media(max-width:520px){.s16-matrix{gap:4px;min-height:300px}.s16-reveal-card{padding:4px;border-radius:6px}.s16-reveal-card-head{gap:3px}.s16-reveal-index{font-size:8px}.s16-reveal-user{font-size:10px}.s16-reveal-logos{gap:1px}.s16-reveal-slot small{letter-spacing:0;font-size:6px}.s16-reveal-plus{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.s16-reveal-card,.s16-matrix-progress i{transition:none}}
+
+
+/* Sweet 16 compact scoreboard: 16 short rows, no scrolling. */
+.s16-reveal.s16-matrix-reveal{box-sizing:border-box;inset:0;height:100dvh;max-height:100dvh;overflow:hidden;display:grid;grid-template-rows:28px 18px 3px minmax(0,1fr);justify-items:center;align-items:stretch;align-content:stretch;gap:4px;padding:6px 12px}
+.s16-matrix-reveal .s16-reveal-top{width:min(100%,1040px);min-height:0;height:28px;align-items:center;font-size:12px}
+.s16-matrix-reveal .s16-reveal-top button{padding:3px 9px;font-size:11px;min-height:0;height:26px}
+.s16-matrix-reveal .s16-reveal-meter{min-height:0;height:18px;line-height:18px;font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.s16-matrix-reveal .s16-matrix-progress{width:min(100%,1040px);height:3px}
+.s16-matrix-reveal .s16-matrix{width:min(100%,1040px);height:100%;max-height:none;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(16,minmax(0,1fr));gap:2px;overflow:hidden}
+.s16-matrix-reveal .s16-reveal-card{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px;padding:0 8px;border-radius:4px;min-height:0;height:100%}
+.s16-matrix-reveal .s16-reveal-card-head{min-height:0;gap:9px}
+.s16-matrix-reveal .s16-reveal-index{font-size:clamp(8px,1.4vh,12px);width:2em;text-align:center;flex-shrink:0}
+.s16-matrix-reveal .s16-reveal-user{font-size:clamp(9px,1.9vh,15px);line-height:1.05}
+.s16-matrix-reveal .s16-reveal-logos{height:100%;min-height:0;gap:4px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}
+.s16-matrix-reveal .s16-reveal-slot{display:grid;grid-template-columns:minmax(0,44px) minmax(0,1fr);align-items:center;justify-content:stretch;gap:5px;height:100%;min-height:0}
+.s16-matrix-reveal .s16-reveal-slot>img,.s16-matrix-reveal .s16-rolling-slot{width:100%;height:100%;max-height:calc((100dvh - 112px)/16);min-height:0;object-fit:contain}
+.s16-matrix-reveal .s16-rolling-slot img{height:100%;width:100%;object-fit:contain}
+.s16-matrix-reveal .s16-reveal-slot small{font-size:clamp(6px,1.1vh,10px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.s16-matrix-reveal .s16-reveal-plus,.s16-matrix-reveal .s16-question{font-size:clamp(10px,2vh,18px);line-height:1;text-align:center}
+.s16-matrix-reveal .s16-reveal-card.rolling{box-shadow:inset 0 0 12px #f0c46a45;border-color:#f2cd7d}
+@media(max-width:520px){.s16-reveal.s16-matrix-reveal{padding:4px 5px;gap:3px}.s16-matrix-reveal .s16-reveal-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;padding:0 4px}.s16-matrix-reveal .s16-reveal-card-head{gap:4px}.s16-matrix-reveal .s16-reveal-slot{grid-template-columns:minmax(0,1fr)}.s16-matrix-reveal .s16-reveal-slot small{display:none}.s16-matrix-reveal .s16-reveal-logos{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr)}}
