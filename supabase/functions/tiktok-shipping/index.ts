@@ -45,10 +45,10 @@ Deno.serve(async(req:Request)=>{
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
  if(!(await validPinSession(input.session)))return reply({error:"Operator PIN required"},401);
  if(input.action==="session_check")return reply({ok:true});
- if(!["orders","rates","label","eligible","purchase","history"].includes(input.action))return reply({error:"Unsupported action"},400);
+ if(!["orders","rates","label","eligible","purchase","history","winner","winner_label"].includes(input.action))return reply({error:"Unsupported action"},400);
  stage="Shipping operation";
  let token="";
- if(input.action!=="history"){
+ if(!["history","winner"].includes(input.action)){
  try{token=await getShopToken();}catch{
  stage="Shop authorization renewal";
  const renew=await fetch(url+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+anon,"Content-Type":"application/json"},body:JSON.stringify({action:"shipping_token_refresh",session:input.session})});
@@ -59,6 +59,51 @@ Deno.serve(async(req:Request)=>{
  const dbHeaders={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
  if(input.action==="history"){const hr=await fetch(url+"/rest/v1/shipping_purchase_history?select=order_id,service_id,status,package_id,request_id,created_at&order=created_at.desc&limit=100",{headers:dbHeaders});if(!hr.ok)return reply({error:"History unavailable"},502);return reply({ok:true,history:await hr.json()});}
  const validId=(v:unknown)=>typeof v==="string"&&/^\d{1,32}$/.test(v);
+ const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+ const userKey=(v:unknown)=>typeof v==="string"?v.trim().replace(/^@/,"").split("$")[0].toLowerCase():"";
+ async function readWinner(id:unknown){
+ if(!uuid(id))return null;
+ const r=await fetch(url+"/rest/v1/wins?"+new URLSearchParams({id:"eq."+id,select:"id,username,item,team,tracking,won_at"}),{headers:dbHeaders});
+ if(!r.ok)throw Error("Winner lookup unavailable");return (await r.json())[0]||null;
+ }
+ async function orderDetail(id:string){
+ const path="/order/202507/orders",q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),ids:id};q.sign=await signed(path,q,"",secret);
+ const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});const d=await r.json();
+ if(!r.ok||String(d.code)!=="0")return null;return d.data?.orders?.find((o:any)=>String(o.id)===id)||null;
+ }
+ async function matchesWinner(w:any,o:any){
+ if(!w||!o||!userKey(w.username))return false;
+ const actual=userKey(o.buyer_username||o.buyer_nickname);
+ if(actual)return actual===userKey(w.username);
+ const r=await fetch(url+"/rest/v1/entries?"+new URLSearchParams({order_id:"eq."+String(o.id),select:"username"}),{headers:dbHeaders});
+ if(!r.ok)return false;const names=[...new Set((await r.json()).map((e:any)=>userKey(e.username)).filter(Boolean))];return names.length===1&&names[0]===userKey(w.username);
+ }
+ function sameWinner(a:any,b:any){return !!a&&!!b&&["id","username","item","team","tracking"].every(k=>a[k]===b[k]);}
+ async function labelForWinner(w:any,orderId:string,pkg:string){
+ const path="/fulfillment/202309/packages/"+pkg+"/shipping_documents",q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),document_type:"SHIPPING_LABEL",document_size:"A6"};q.sign=await signed(path,q,"",secret);
+ const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});const d=await r.json();
+ if(!r.ok||String(d.code)!=="0")return {ok:true,package_id:pkg,tracking_saved:false,warning:"Label purchased or located, but document is not available yet. Retrieve it again; do not repurchase."};
+ const tracking=typeof d.data?.tracking_number==="string"?d.data.tracking_number.trim():"";
+ const doc_url=d.data?.doc_url;
+ if(!/^[A-Za-z0-9-]{5,100}$/.test(tracking))return {ok:true,package_id:pkg,doc_url,tracking_saved:false,warning:"TikTok has not returned a valid tracking number yet. Retrieve the label again."};
+ if(w.tracking&&w.tracking!==tracking)return {ok:true,package_id:pkg,doc_url,tracking_number:tracking,tracking_saved:false,warning:"Winner already has different tracking; nothing was overwritten."};
+ const query=new URLSearchParams({id:"eq."+w.id,username:"eq."+w.username,item:"eq."+w.item,team:"eq."+w.team,tracking:"eq."+w.tracking});
+ const save=await fetch(url+"/rest/v1/wins?"+query,{method:"PATCH",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify({tracking})});
+ const saved=save.ok?(await save.json()):[];
+ return {ok:true,package_id:pkg,order_id:orderId,doc_url,tracking_number:tracking,tracking_saved:saved.length===1,warning:saved.length===1?undefined:"Tracking returned but winner changed or could not be saved. Verify the winner before retrying."};
+ }
+ if(input.action==="winner"){const w=await readWinner(input.winner_id);return w?reply({ok:true,winner:w}):reply({error:"Winner not found"},404);}
+ if(input.action==="winner_label"){
+ if(!validId(input.order_id)||!validId(input.package_id)||input.confirm!==true)return reply({error:"Select and confirm a matching order and package"},400);
+ const w=await readWinner(input.winner_id),o=await orderDetail(input.order_id);
+ if(!(await matchesWinner(w,o)))return reply({error:"Order customer does not match the selected winner"},409);
+ const hr=await fetch(url+"/rest/v1/shipping_purchase_history?"+new URLSearchParams({order_id:"eq."+input.order_id,package_id:"eq."+input.package_id,status:"eq.created",select:"package_id"}),{headers:dbHeaders});
+ const known=hr.ok&&(await hr.json()).length===1;
+ if(!known&&!(Array.isArray(o.packages)&&o.packages.some((p:any)=>String(p.id)===input.package_id)))return reply({error:"Package is not verified for this order"},409);
+ return reply(await labelForWinner(w,input.order_id,input.package_id));
+ }
+ let winner:any=null;
+
  let path="/order/202309/orders/search",method="POST";
  let payload:Record<string,unknown>={order_status:"AWAITING_SHIPMENT"};
  let purchaseOrder="";
@@ -66,6 +111,7 @@ Deno.serve(async(req:Request)=>{
  if(env("SHIPPING_PURCHASE_ENABLED")==="false")return reply({error:"Label purchasing is paused"},503);
  const quote=await unseal(input.quote);
  if(!quote||!Array.isArray(quote.services)||quote.kind!=="quote"||quote.shop!==shop||!validId(quote.order_id)||input.confirm!==true||!quote.services.some((v:any)=>v.id===input.service_id))return reply({error:"Valid quote and purchase confirmation required"},400);
+ if(quote.winner){winner=await readWinner(quote.winner.id);if(!sameWinner(winner,quote.winner)||winner.tracking)return reply({error:"Winner has changed or already has tracking; refresh before purchasing"},409);}
  purchaseOrder=quote.order_id;path="/fulfillment/202309/packages";payload={...quote.payload,order_id:purchaseOrder,shipping_service_id:input.service_id};
  const lock=await fetch(url+"/rest/v1/shipping_purchase_history",{method:"POST",headers:dbHeaders,body:JSON.stringify({order_id:purchaseOrder,service_id:input.service_id,status:"pending"})});if(!lock.ok)return reply({error:"Purchase already attempted or history unavailable; reconcile in Seller Center before retrying"},409);
  }else if(input.action==="eligible"){path="/fulfillment/202309/combinable_packages/search";method="GET";
@@ -81,6 +127,7 @@ Deno.serve(async(req:Request)=>{
  const dr=await fetch("https://open-api.tiktokglobalshop.com"+detailPath+"?"+new URLSearchParams(detailQuery),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});
  const dd=await dr.json();const order=Array.isArray(dd.data?.orders)?dd.data.orders.find((o:any)=>String(o.id)===input.order_id):null;
  if(!dr.ok||String(dd.code)!=="0"||!order)return reply({error:"Unable to verify order details for shipping rates",code:dd.code},502);
+ if(input.winner_id){winner=await readWinner(input.winner_id);if(!winner||winner.tracking||input.confirm_winner!==true||!(await matchesWinner(winner,order)))return reply({error:"Confirm an untracked winner and matching TikTok customer before requesting rates"},409);}
  if(order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
  const lineIds=Array.isArray(order.line_items)?[...new Set(order.line_items.map((i:any)=>i.id).filter(validId))]:[];
  if(lineIds.length)payload.order_line_item_ids=lineIds;
@@ -100,11 +147,11 @@ Deno.serve(async(req:Request)=>{
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
  const result=await r.json();
- if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success)return reply({ok:true,package_id:pkg,request_id:result.request_id});}
+ if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(winner&&validId(pkg)){try{return reply(await labelForWinner(winner,purchaseOrder,pkg));}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
  if(!r.ok||String(result.code)!=="0")return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
  const data=result.data||{};
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
- if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days,shipping_provider_name:v.shipping_provider_name,is_default:v.is_default===true,shipping_fee:v.shipping_fee}));console.info("Eligible shipping services returned",services.length);return reply({ok:true,services,service_count:services.length,warehouse_used:!!payload.warehouse_id,line_item_count:Array.isArray(payload.order_line_item_ids)?payload.order_line_item_ids.length:0,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")!=="false"});}
+ if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days,shipping_provider_name:v.shipping_provider_name,is_default:v.is_default===true,shipping_fee:v.shipping_fee}));console.info("Eligible shipping services returned",services.length);return reply({ok:true,services,service_count:services.length,warehouse_used:!!payload.warehouse_id,line_item_count:Array.isArray(payload.order_line_item_ids)?payload.order_line_item_ids.length:0,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,winner,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")!=="false"});}
  if(input.action==="label")return reply({ok:true,doc_url:data.doc_url,tracking_number:data.tracking_number});
  const rows=Array.isArray(data.orders)?data.orders:[];
  const ids=rows.map((o:any)=>String(o.id)).filter(validId);
@@ -120,6 +167,6 @@ Deno.serve(async(req:Request)=>{
  const mapped=rows.map((o:any)=>{const d=detail.get(String(o.id))||{};const username=norm(d.buyer_username||d.buyer_nickname||o.buyer_username||o.buyer_nickname);const boardNames=[...(names.get(String(o.id))||[])];return {id:o.id,status:o.status,buyer_user_id:d.buyer_user_id||o.buyer_user_id,username,board_names:boardNames,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id})),wins:[] as any[]};});
  let winners:any[]=[];try{const wr=await fetch(url+"/rest/v1/wins?select=id,username,item,team,won_at,tracking&order=won_at.desc&limit=1000",{headers:dbHeaders});if(wr.ok)winners=await wr.json();}catch{console.warn("Shipping winners lookup unavailable");}
  for(const o of mapped){const name=o.username||(o.board_names.length===1?o.board_names[0]:"");o.wins=name?winners.filter(w=>norm(w.username)===name&&!w.tracking).map(w=>({id:w.id,item:w.item,team:w.team,won_at:w.won_at})):[];}
- return reply({ok:true,orders:mapped,next_page_token:data.next_page_token||"",total_count:data.total_count,winners:winners.filter(w=>!w.tracking).map(w=>({username:w.username,item:w.item,team:w.team,won_at:w.won_at}))});
+ return reply({ok:true,orders:mapped,next_page_token:data.next_page_token||"",total_count:data.total_count,winners:winners.filter(w=>!w.tracking).map(w=>({id:w.id,username:w.username,item:w.item,team:w.team,won_at:w.won_at}))});
  }catch(e){const kind=e instanceof Error?e.name:"UnknownError";console.error("Shipping failure",stage,kind);return reply({error:"Shipping request failed at "+stage+" ("+kind+")"},500);}
 });
