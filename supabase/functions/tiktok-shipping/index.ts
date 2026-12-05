@@ -70,19 +70,24 @@ Deno.serve(async(req:Request)=>{
  };
  const query:Record<string,string>={page_size:"20",sort_field:"update_time",sort_order:"DESC"};
  if(typeof input.page_token==="string"&&input.page_token.length<4096&&input.page_token)query.page_token=input.page_token;
- const data=await call("/fulfillment/202309/packages/search",query,{package_status:status});
- if(!Array.isArray(data?.packages))return reply({error:"Unexpected package search response"},502);
- const rows:any[]=[];let failed=0;
+ const rows:any[]=[];let failed=0,searchWarning="";
+ // Successful local purchases remain discoverable even before TikTok indexes them.
+ const hr=await fetch(url+"/rest/v1/shipping_purchase_history?status=eq.created&select=order_id,package_id,created_at&order=created_at.desc&limit=100",{headers:dbHeaders});
+ if(!hr.ok)throw Error("Purchase history unavailable");
+ for(const h of await hr.json())if(validId(h.package_id))rows.push({id:h.package_id,orders:[h.order_id],tracking_number:"",shipping_provider_name:"",create_time:Date.parse(h.created_at)/1000,print_status:"UNKNOWN",source:"purchase_history"});
+ let data:any={packages:[]};
+ try{data=await call("/fulfillment/202309/packages/search",query,{package_status:status});if(!Array.isArray(data?.packages))throw Error("Unexpected package search response");}
+ catch{searchWarning="TikTok package search unavailable; showing recorded purchases.";data={packages:[]};}
  const candidates=data.packages.filter((v:any)=>validId(v.id));
  for(let i=0;i<candidates.length;i+=4){
  const batch=await Promise.all(candidates.slice(i,i+4).map(async(v:any)=>{
  try{const d=await call("/fulfillment/202309/packages/"+v.id,{});
- if(d.shipping_type!=="TIKTOK"||d.package_sub_status!=="RTS"||!["TO_FULFILL","PROCESSING"].includes(d.package_status))return null;
+ if(!["TO_FULFILL","PROCESSING"].includes(d.package_status)||!(d.package_sub_status==="RTS"||d.tracking_number))return null;
  return {id:v.id,orders:(d.orders||v.orders||[]).map((o:any)=>String(o.id)).filter(validId),tracking_number:d.tracking_number||"",shipping_provider_name:d.shipping_provider_name||v.shipping_provider_name||"",create_time:d.create_time||v.create_time||0,print_status:"UNKNOWN"};
  }catch{failed++;return null;}
  }));rows.push(...batch.filter(Boolean));
  }
- return reply({ok:true,packages:rows,failed,next_page_token:data.next_page_token||"",package_status:status,print_status_source:"not_exposed"});
+ return reply({ok:true,packages:[...new Map(rows.map(v=>[v.id,v])).values()],failed,warning:searchWarning,next_page_token:data.next_page_token||"",package_status:status,print_status_source:"not_exposed"});
  }
 
  const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
@@ -109,8 +114,16 @@ Deno.serve(async(req:Request)=>{
  const path="/fulfillment/202309/packages/"+pkg+"/shipping_documents",q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),document_type:"SHIPPING_LABEL",document_size:"A6"};q.sign=await signed(path,q,"",secret);
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});const d=await r.json();
  if(!r.ok||String(d.code)!=="0")return {ok:true,package_id:pkg,tracking_saved:false,warning:"Label purchased or located, but document is not available yet. Retrieve it again; do not repurchase."};
- const tracking=typeof d.data?.tracking_number==="string"?d.data.tracking_number.trim():"";
+ let tracking=typeof d.data?.tracking_number==="string"?d.data.tracking_number.trim():"";
  const doc_url=d.data?.doc_url;
+ if(!tracking){
+  const detailPath="/fulfillment/202309/packages/"+pkg;
+  const dq:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000))};
+  dq.sign=await signed(detailPath,dq,"",secret);
+  const dr=await fetch("https://open-api.tiktokglobalshop.com"+detailPath+"?"+new URLSearchParams(dq),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});
+  const detail=await dr.json();
+  if(dr.ok&&String(detail.code)==="0"&&typeof detail.data?.tracking_number==="string")tracking=detail.data.tracking_number.trim();
+ }
  if(!/^[A-Za-z0-9-]{5,100}$/.test(tracking))return {ok:true,package_id:pkg,doc_url,tracking_saved:false,warning:"TikTok has not returned a valid tracking number yet. Retrieve the label again."};
  if(w.tracking&&w.tracking!==tracking)return {ok:true,package_id:pkg,doc_url,tracking_number:tracking,tracking_saved:false,warning:"Winner already has different tracking; nothing was overwritten."};
  const query=new URLSearchParams({id:"eq."+w.id,username:"eq."+w.username,item:"eq."+w.item,team:"eq."+w.team,tracking:"eq."+w.tracking});
@@ -173,7 +186,7 @@ Deno.serve(async(req:Request)=>{
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
  const result=await r.json();
- if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(winner&&validId(pkg)){try{return reply(await labelForWinner(winner,purchaseOrder,pkg));}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
+ if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(winner&&validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
  if(!r.ok||String(result.code)!=="0")return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
  const data=result.data||{};
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
