@@ -93,3 +93,31 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .ticker-pause:focus-visible{outline:2px solid #8ec5ff;outline-offset:-3px}
 @media(max-width:600px){.ticker-label{padding:0 6px;font-size:8px;gap:4px}.ticker-item{gap:5px;padding:0 9px}.ticker-item img{width:25px;height:20px}.ticker-item strong{font-size:10px}.ticker-user{font-size:11px}.ticker-pause{width:24px}}
 @media(prefers-reduced-motion:reduce){.ticker-window{overflow-x:auto}.ticker-track{will-change:auto}.ticker-group[aria-hidden="true"],.ticker-item[aria-hidden="true"]{display:none}}
+
+
+/* Fixed stream framing: same board rectangle, regardless of selection. */
+.broadcast-ticker{border-radius:5px 5px 0 0;overflow:hidden}
+.stream-switcher{display:none}
+.broadcast-theme.stream-mode .stream-switcher{display:flex;gap:5px;align-items:center;flex-wrap:nowrap}
+.broadcast-theme.stream-mode .stream-switcher button.on{background:#245cb0;border-color:#8fbaff;color:#fff}
+.broadcast-theme.stream-mode header{padding:4px 10px;background:#09172bc9}
+.broadcast-theme.stream-mode .broadcast-controls{padding:4px 0;min-height:34px;opacity:1}
+.broadcast-theme.stream-mode #boardsPage{padding-top:8px;padding-bottom:38px;box-sizing:border-box;width:100%}
+.broadcast-theme.stream-mode #boardsPage .boardhead{height:34px;min-height:34px;max-height:34px;margin:0 0 4px;overflow:hidden;align-items:center}
+.broadcast-theme.stream-mode #boardSub{display:none}
+.broadcast-theme.stream-mode #boardsPage .sectionhead{display:none!important}
+.broadcast-theme.stream-mode[data-stream-board="pairs"] #boards .board[data-board="divisions"],.broadcast-theme.stream-mode[data-stream-board="pairs"] #boards .board[data-board="divisions"] + .broadcast-meter{display:none!important}
+.broadcast-theme.stream-mode[data-stream-board="pairs"] #boards .broadcast-meter:has(+.board[data-board="divisions"]){display:none!important}
+.broadcast-theme.stream-mode #boards .broadcast-meter{height:44px;box-sizing:border-box;margin:0;overflow:hidden}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"],.broadcast-theme.stream-mode #boards .board[data-board="pairs"],.broadcast-theme.stream-mode #boards .board[data-board="divisions"]{height:var(--stream-grid-height,60vh)!important;min-height:0!important;max-height:none!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;margin:0!important;gap:6px!important}
+.broadcast-theme.stream-mode #boards .board[data-board="teams"]{grid-template-columns:repeat(8,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board[data-board="pairs"]{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board[data-board="divisions"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr))!important}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target]{height:100%!important;min-height:0!important}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .eb{flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;padding:4px!important;overflow:hidden}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .buyer{padding:2px 4px!important;max-height:32px;overflow:hidden}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .buylbl{display:none}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .broadcast-status{padding:2px 0;font-size:9px;line-height:1.2}
+.broadcast-theme.stream-mode .broadcast-ticker{bottom:6px}
+.broadcast-theme.stream-mode #boardsPage .giveaway-add,.broadcast-theme.stream-mode #boardsPage .giveadd{display:none!important}
+@media(max-width:600px){.broadcast-theme.stream-mode .broadcast-controls{gap:4px}.broadcast-theme.stream-mode .broadcast-controls button,.broadcast-theme.stream-mode .broadcast-controls select{padding:4px;font-size:10px}.broadcast-theme.stream-mode #boards .board[data-board="teams"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(8,minmax(0,1fr))!important}.broadcast-theme.stream-mode #boards .board[data-board="pairs"],.broadcast-theme.stream-mode #boards .board[data-board="divisions"]{grid-template-columns:repeat(4,minmax(0,1fr))!important}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .buyer{max-height:20px}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .broadcast-status{font-size:7px}}
