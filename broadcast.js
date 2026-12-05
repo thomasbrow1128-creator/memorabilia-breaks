@@ -84,9 +84,18 @@ function fitStream(){
 }
 function alignTicker(grid){
  if(!grid)return;
- const rect=grid.getBoundingClientRect();
- ticker.style.left=Math.max(0,rect.left)+"px";
- ticker.style.right=Math.max(0,document.documentElement.clientWidth-rect.right)+"px";
+ // In regular mode the ticker is a normal-flow sibling directly after the grid.
+ // Stream Mode uses the actual measured grid rectangle, not the viewport bottom.
+ const parent=grid.parentElement;
+ if(ticker.parentElement!==parent||ticker.previousElementSibling!==grid)grid.after(ticker);
+ if(body.classList.contains("stream-mode")){
+  const rect=grid.getBoundingClientRect();
+  ticker.style.position="fixed";ticker.style.top=(rect.bottom+4)+"px";
+  ticker.style.left=rect.left+"px";ticker.style.right="auto";ticker.style.width=rect.width+"px";
+ }else{
+  ticker.style.position="relative";ticker.style.top="auto";ticker.style.left="auto";ticker.style.right="auto";ticker.style.width="100%";
+ }
+ ticker.style.bottom="auto";
 }
 
 const ticker=document.createElement("aside");
@@ -107,27 +116,36 @@ function animateTicker(){
 }
 function updateTicker(){
  const boardPage=document.getElementById("boardsPage");
- const grid=host.querySelector('.board[data-board="teams"],.board[data-board="pairs"]');
+ const id=typeof currentTab!=="undefined"?currentTab:"";
+ const grid=id==="sweet16"?host.querySelector(".s16-grid"):["teams","pairs","divisions"].includes(id)?host.querySelector('.board[data-board="'+id+'"]'):null;
  const visible=!!grid&&(!boardPage||getComputedStyle(boardPage).display!=="none");
  ticker.hidden=!visible;body.classList.toggle("has-break-ticker",visible);
  if(visible)alignTicker(grid);
- if(!visible){if(tickerAnimation)tickerAnimation.cancel();tickerAnimation=null;signature="";return;}
+ if(!visible){if(ticker.parentElement!==body)body.append(ticker);if(tickerAnimation)tickerAnimation.cancel();tickerAnimation=null;signature="";return;}
  const items=[];
- for(const tile of grid.querySelectorAll(".tile.taken[data-target]")){
- const target=tile.dataset.target;const logo=tile.querySelector(".teamlogo");
- let rows=[];try{if(typeof usersOn==="function")rows=usersOn(target);}catch(_){}
- if(rows.length){for(const row of rows){items.push({target,logo:logo?logo.getAttribute("src"):"",username:typeof buyerOnly==="function"?buyerOnly(row.username):String(row.username||"").split("$")[0],time:Date.parse(row.created_at||"")||0});}}
- else{for(const node of tile.querySelectorAll(".buynames .buyname:not(.buyopen)"))items.push({target,logo:logo?logo.getAttribute("src"):"",username:node.textContent,time:0});}
+ if(id==="sweet16"){
+  for(const tile of grid.querySelectorAll(".s16-tile.paid,.s16-tile.bonus")){
+   const logo=tile.querySelector("img"),owner=tile.querySelector(".s16-owner");
+   if(!owner)continue;
+   items.push({target:logo?.alt||tile.dataset.team,logo:logo?.getAttribute("src")||"",username:owner.textContent,kind:tile.classList.contains("bonus")?"BONUS TEAM":"CLAIMED BY",time:0});
+  }
+ }else{
+  for(const tile of grid.querySelectorAll(".tile.taken[data-target]")){
+   const target=tile.dataset.target,logo=tile.querySelector(".teamlogo");
+   let rows=[];try{if(typeof usersOn==="function")rows=usersOn(target);}catch(_){}
+   if(rows.length){for(const row of rows){items.push({target,logo:logo?logo.getAttribute("src"):"",username:typeof buyerOnly==="function"?buyerOnly(row.username):String(row.username||"").split("$")[0],time:Date.parse(row.created_at||"")||0});}}
+   else{for(const node of tile.querySelectorAll(".buynames .buyname:not(.buyopen)"))items.push({target,logo:logo?logo.getAttribute("src"):"",username:node.textContent,time:0});}
+  }
  }
  items.sort((a,b)=>b.time-a.time);
- const next=JSON.stringify([grid.dataset.board,items]);if(next===signature)return;signature=next;
+ const next=JSON.stringify([id,items]);if(next===signature)return;signature=next;
  const group=document.createElement("div");group.className="ticker-group";
  if(!items.length){const empty=document.createElement("span");empty.className="ticker-item ticker-empty";empty.textContent="Awaiting the first claim • Pick your spot";group.append(empty);}
  else for(const item of items){
  const el=document.createElement("span");el.className="ticker-item";
  if(item.logo){const img=document.createElement("img");img.src=item.logo;img.alt="";img.onerror=()=>img.remove();el.append(img);}
  const name=document.createElement("strong");name.textContent=item.target;
- const word=document.createElement("span");word.className="ticker-claimed";word.textContent="CLAIMED BY";
+ const word=document.createElement("span");word.className="ticker-claimed";word.textContent=item.kind||"CLAIMED BY";
  const user=document.createElement("b");user.className="ticker-user";user.textContent="@"+String(item.username).replace(/^@+/,"");
  el.append(name,word,user);group.append(el);
  }
@@ -167,7 +185,7 @@ fitStream();
 updateTicker();
 }
 function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(update);}}
-new MutationObserver(schedule).observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});schedule();
+new MutationObserver(records=>{if(records.some(r=>!ticker.contains(r.target)))schedule();}).observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});schedule();
 }
 if(header)header.append(controls);else{const main=document.querySelector("main");if(main)main.prepend(controls);}
 })();
