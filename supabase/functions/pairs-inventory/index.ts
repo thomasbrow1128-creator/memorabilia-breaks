@@ -768,14 +768,12 @@ Deno.serve(async (req) => {
         }, 404);
       }
 
-      // Do not automatically restock TikTok-paid orders.
-      if (entry.order_id) {
-        return json({
-          error:
-            "TikTok order entry. Review the order " +
-            "before restocking."
-        }, 409);
+      // Purchased spots require explicit confirmation of resale; never cancel the order.
+      if (entry.order_id && (body.confirm_paid_restock !== true || body.expected_order_id !== String(entry.order_id))) {
+        return json({code:"PAID_RESTOCK_REVIEW",order_id:String(entry.order_id),error:"TikTok-purchased spot. Confirm it is available for resale before removing and restocking."},409);
       }
+      // Verify the exact product/SKU before clearing the board.
+      await getInventory(token,skuId,productId);
 
       await database(
         "box_clears?on_conflict=target",
@@ -784,16 +782,22 @@ Deno.serve(async (req) => {
         "resolution=merge-duplicates,return=representation"
       );
 
-      await database(
-        "entries?id=eq." +
-          encodeURIComponent(String(body.id)),
+      const deleted = await database(
+        "entries?id=eq." + encodeURIComponent(String(body.id)) +
+        "&target=eq." + encodeURIComponent(target) +
+        (entry.order_id ? "&order_id=eq."+encodeURIComponent(String(entry.order_id)) : "&order_id=is.null"),
         "DELETE"
       );
+      if (!Array.isArray(deleted) || deleted.length!==1) return json({error:"Entry changed; refresh before retrying."},409);
 
       const empty = (await getEntries(target)).length === 0;
       if (empty) {
         try {
           await updateInventory(token, skuId, 1, productId);
+          if ((await getEntries(target)).length) {
+            await updateInventory(token,skuId,0,productId);
+            return json({error:"A new assignment arrived; stock remains reserved. Refresh the board."},409);
+          }
         } catch (error) {
           console.error(
             "RECONCILIATION REQUIRED",
@@ -811,7 +815,9 @@ Deno.serve(async (req) => {
       return json({
         ok: true,
         pair,
-        restocked: empty
+        restocked: empty,
+        productId,
+        skuId
       });
     }
 
