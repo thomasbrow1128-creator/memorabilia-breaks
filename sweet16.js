@@ -44,13 +44,37 @@ function render(){
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function play(){
- if(animating||!active()||state?.results?.length!==16)return;animating=true;renderControls();const results=state.results.slice();const overlay=node("div","s16-reveal");overlay.setAttribute("role","dialog");overlay.setAttribute("aria-label","Sweet 16 randomization");const top=node("div","s16-reveal-top");top.append(node("strong","","SWEET 16 • LIVE DRAW"));let skip=false;top.append(button("Finish reveal",()=>{skip=true;}));overlay.append(top);const meter=node("div","s16-reveal-meter");overlay.append(meter);const person=node("h2");overlay.append(person);const stage=node("div","s16-stage");overlay.append(stage);const list=node("div","s16-revealed");overlay.append(list);document.body.append(overlay);
+ if(animating||!active()||state?.results?.length!==16)return;
+ animating=true;renderControls();
+ const results=state.results.slice().sort((a,b)=>TEAMS.findIndex(t=>t.abbr===a.paid)-TEAMS.findIndex(t=>t.abbr===b.paid));
+ const overlay=node("div","s16-reveal s16-matrix-reveal");overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-label","Sweet 16 live randomization");
+ const top=node("div","s16-reveal-top");top.append(node("strong","","SWEET 16 • LIVE DRAW"));let skip=false,complete=false;
+ const finish=button("Finish reveal",()=>{if(complete)overlay.remove();else skip=true;});top.append(finish);overlay.append(top);
+ const meter=node("div","s16-reveal-meter","16 PURCHASED TEAMS • 0 OF 16 REVEALED");meter.setAttribute("aria-live","polite");overlay.append(meter);
+ const progress=node("div","s16-matrix-progress"),fill=node("i");progress.append(fill);overlay.append(progress);
+ const grid=node("div","s16-matrix");overlay.append(grid);
+ const cards=results.map((r,i)=>{
+  const card=node("div","s16-reveal-card");const head=node("div","s16-reveal-card-head");head.append(node("span","s16-reveal-index",String(i+1).padStart(2,"0")),node("strong","s16-reveal-user",user(r.username)));card.append(head);
+  const pair=node("div","s16-reveal-logos"),paid=node("div","s16-reveal-slot paid"),bonus=node("div","s16-reveal-slot bonus");
+  paid.append(logo(r.paid),node("small","","PURCHASED"));
+  const slot=node("div","s16-rolling-slot");slot.append(node("span","s16-question","?"));const label=node("small","","AWAITING DRAW");bonus.append(slot,label);
+  pair.append(paid,node("span","s16-reveal-plus","+"),bonus);card.append(pair);grid.append(card);return {card,slot,label};
+ });
+ document.body.append(overlay);const previousFocus=document.activeElement;finish.focus();
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
- try{for(let i=0;i<results.length;i++){if(skip||!active())break;const r=results[i];meter.textContent="PAIR "+(i+1)+" OF 16";person.textContent=user(r.username);stage.replaceChildren();const a=node("div","s16-stage-team"),b=node("div","s16-stage-team");a.append(logo(r.paid),node("small","","PURCHASED TEAM"));let rolling=logo(r.bonus);b.append(rolling,node("small","","RANDOMIZING…"));stage.append(a,node("strong","s16-plus","+"),b);
- const pool=results.slice(i).map(x=>x.bonus);
- if(!reduced){for(let j=0;j<12&&!skip;j++){const next=logo(pool[(j+i)%pool.length]);rolling.replaceWith(next);rolling=next;await sleep(50+j*9);}}
- rolling.replaceWith(logo(r.bonus));b.lastChild.textContent="BONUS TEAM ASSIGNED";b.classList.add("s16-pop");const row=node("div","s16-pair");row.append(logo(r.paid),node("span","","+"),logo(r.bonus),node("strong","",user(r.username)));list.append(row);await sleep(reduced?100:650);}
- }finally{overlay.remove();animating=false;if(active()){render();note("All sixteen pairings saved. Replay does not rerandomize.");}}
+ const showFinal=i=>{const c=cards[i];c.slot.replaceChildren(logo(results[i].bonus));c.label.textContent="BONUS TEAM";c.card.classList.remove("rolling");c.card.classList.add("revealed");};
+ try{
+  if(!reduced)await sleep(650);
+  for(let i=0;i<results.length;i++){
+   if(skip||!active())break;
+   const c=cards[i],r=results[i];c.card.classList.add("rolling");c.label.textContent="RANDOMIZING…";meter.textContent="REVEAL "+(i+1)+" OF 16 • "+user(r.username);
+   const pool=results.slice(i).map(x=>x.bonus);
+   if(!reduced){for(let j=0;j<12&&!skip;j++){c.slot.replaceChildren(logo(pool[(j+i)%pool.length]));await sleep(45+j*8);}}
+   showFinal(i);if(!reduced)c.slot.classList.add("s16-pop");fill.style.width=((i+1)/16*100)+"%";
+   if(!skip)await sleep(reduced?90:500);
+  }
+  if(active()){cards.forEach((_,i)=>showFinal(i));fill.style.width="100%";meter.textContent="16 OF 16 REVEALED • ALL 32 TEAMS ASSIGNED";complete=true;finish.textContent="Return to board";await new Promise(resolve=>{finish.onclick=resolve;overlay.addEventListener("keydown",e=>{if(e.key==="Escape")resolve();});});}
+ }finally{overlay.remove();animating=false;if(active()){render();note("All sixteen pairings saved. Replay does not rerandomize.");document.getElementById("s16-start")?.focus();}else previousFocus?.focus();}
 }
 window.sweet16Open=function(){if(!active())return;render();read(true);};
 window.sweet16Refresh=function(){if(active()&&!host().querySelector(".s16-wrap"))render();if(active())read();};
