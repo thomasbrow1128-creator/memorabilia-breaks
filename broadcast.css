@@ -64,8 +64,8 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-progress i{display:block;height:100%;background:linear-gradient(90deg,#377dff,#4cd4fa,#edc46d);transition:width .3s}
 .broadcast-controls{display:flex;justify-content:center;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;font-size:12px;color:#c2d2ec}
 .broadcast-controls button,.broadcast-controls select{font:inherit;color:#eef4ff;background:#122743;border:1px solid #759ddd77;border-radius:6px;padding:6px 10px}
-.broadcast-theme.stream-mode #pages,.broadcast-theme.stream-mode #tabs,.broadcast-theme.stream-mode header h1,.broadcast-theme.stream-mode #boardsPage .toolbar,.broadcast-theme.stream-mode #boardsPage>.panel,.broadcast-theme.stream-mode #boardsPage .boardreset,.broadcast-theme.stream-mode #boardsPage .addbar,.broadcast-theme.stream-mode #boardsPage .chipeditor,.broadcast-theme.stream-mode #boardsPage .roster,.broadcast-theme.stream-mode #undobar,.broadcast-theme.stream-mode #winnerUndoBar{display:none!important}
-.broadcast-theme.stream-mode #boardsPage .board[data-board] .tile{pointer-events:none}
+.broadcast-theme.stream-mode #pages,.broadcast-theme.stream-mode #tabs,.broadcast-theme.stream-mode header h1,.broadcast-theme.stream-mode #boardsPage>.panel{display:none!important}
+
 .broadcast-theme.stream-mode #boardsPage .boardhead{margin-top:0}
 .broadcast-theme.stream-mode .broadcast-controls{opacity:.65}
 .broadcast-theme.stream-mode .broadcast-controls:hover,.broadcast-theme.stream-mode .broadcast-controls:focus-within{opacity:1}
@@ -121,3 +121,29 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-theme.stream-mode .broadcast-ticker{bottom:6px}
 .broadcast-theme.stream-mode #boardsPage .giveaway-add,.broadcast-theme.stream-mode #boardsPage .giveadd{display:none!important}
 @media(max-width:600px){.broadcast-theme.stream-mode .broadcast-controls{gap:4px}.broadcast-theme.stream-mode .broadcast-controls button,.broadcast-theme.stream-mode .broadcast-controls select{padding:4px;font-size:10px}.broadcast-theme.stream-mode #boards .board[data-board="teams"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:repeat(8,minmax(0,1fr))!important}.broadcast-theme.stream-mode #boards .board[data-board="pairs"],.broadcast-theme.stream-mode #boards .board[data-board="divisions"]{grid-template-columns:repeat(4,minmax(0,1fr))!important}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .buyer{max-height:20px}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .broadcast-status{font-size:7px}}
+
+/* Compact operator mode: retain the actual controls, no read-only layer. */
+.stream-status{display:none}
+.broadcast-theme.stream-mode .stream-status{display:block;height:22px;line-height:22px;font-size:11px;color:#a3eccc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.broadcast-theme.stream-mode #boardsPage .toolbar{display:flex;flex-wrap:nowrap;gap:5px;margin:0 0 4px;min-height:29px}
+.broadcast-theme.stream-mode #boardsPage .toolbar .left{gap:5px;flex-wrap:nowrap;min-width:0}
+.broadcast-theme.stream-mode #boardsPage .toolbar input{padding:4px 7px;min-width:0;width:clamp(65px,13vw,160px);flex:0 1 auto;font-size:11px;min-height:24px}
+.broadcast-theme.stream-mode #boardsPage .toolbar button{padding:4px 7px;font-size:10px;line-height:1.2;white-space:nowrap;min-height:24px}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .addbar{display:flex;padding:2px!important;gap:3px;min-height:0}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .addbar input{font-size:11px;min-height:22px!important;height:22px;padding:2px 4px!important}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .addbar button{padding:0 7px!important;min-height:22px!important;height:22px;line-height:1;font-size:14px}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .chipeditor:not([hidden]){display:flex!important;position:absolute!important;inset:0!important;z-index:12;flex-wrap:wrap;align-content:center;justify-content:center;gap:3px;padding:4px;background:#08172cf5;border-radius:7px;box-sizing:border-box}
+.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .chipeditor[hidden]{display:none!important}
+.broadcast-theme.stream-mode #boards .chipeditor input{width:100%;min-width:0;flex:1 1 100%;height:24px;min-height:0;font-size:11px;padding:2px 4px}
+.broadcast-theme.stream-mode #boards .chipeditor button{flex:0 1 auto;font-size:9px;padding:3px 4px;min-height:20px;line-height:1}
+.broadcast-theme.stream-mode #boardsPage{padding-bottom:0}
+.broadcast-theme.stream-mode.has-break-ticker{padding-bottom:0}
+.broadcast-theme.stream-mode #boardsPage>.stream-entries-panel{display:none!important}
+.broadcast-theme.stream-mode.stream-entries-open #boardsPage>.stream-entries-panel{display:block!important;position:fixed;inset:15% 8% 12%;z-index:100;overflow:auto;margin:0;background:#0a172cfb;border:1px solid #82a9e4;box-shadow:0 0 0 100vmax #0008}
+.broadcast-theme.stream-mode .broadcast-controls{position:relative;z-index:110}
+.broadcast-theme.stream-mode #undobar.show{bottom:40px;z-index:120}
+.broadcast-theme.stream-mode #boards .givadd{display:flex!important;margin:4px 0;padding:4px}
+.broadcast-theme.stream-mode #boards .wheelwrap{margin:4px auto;padding:4px}
+.broadcast-theme.stream-mode #boards .wheelholder{max-width:min(42vh,360px);margin-inline:auto}
+.broadcast-theme.stream-mode #boards .givetiles{max-height:24vh;overflow:auto;gap:4px}
+@media(max-width:760px){.broadcast-theme.stream-mode #boardsPage .toolbar{flex-wrap:wrap}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .addbar input{font-size:10px}.broadcast-theme.stream-mode #boards .board[data-board] .tile[data-target] .addbar button{padding:0 4px!important}}
