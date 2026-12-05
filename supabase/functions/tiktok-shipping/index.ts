@@ -45,7 +45,7 @@ Deno.serve(async(req:Request)=>{
  if(!app||!secret||!shop||!service)return reply({error:"Server configuration incomplete"},503);
  if(!(await validPinSession(input.session)))return reply({error:"Operator PIN required"},401);
  if(input.action==="session_check")return reply({ok:true});
- if(!["orders","rates","label","eligible","purchase","history","winner","winner_label","print_queue"].includes(input.action))return reply({error:"Unsupported action"},400);
+ if(!["orders","rates","label","eligible","purchase","history","winner","winner_label","print_queue","auto_tracking"].includes(input.action))return reply({error:"Unsupported action"},400);
  stage="Shipping operation";
  let token="";
  if(!["history","winner"].includes(input.action)){
@@ -110,7 +110,27 @@ Deno.serve(async(req:Request)=>{
  if(!r.ok)return false;const names=[...new Set((await r.json()).map((e:any)=>userKey(e.username)).filter(Boolean))];return names.length===1&&names[0]===userKey(w.username);
  }
  function sameWinner(a:any,b:any){return !!a&&!!b&&["id","username","item","team","tracking"].every(k=>a[k]===b[k]);}
- async function labelForWinner(w:any,orderId:string,pkg:string){
+ async function latestWinner(o:any,tracking:string){
+ if(!o)return null;
+ let name=userKey(o.buyer_username||o.buyer_nickname);
+ if(!name){
+  const er=await fetch(url+"/rest/v1/entries?"+new URLSearchParams({order_id:"eq."+String(o.id),select:"username"}),{headers:dbHeaders});
+  if(!er.ok)return null;
+  const names=[...new Set((await er.json()).map((e:any)=>userKey(e.username)).filter(Boolean))];
+  if(names.length!==1)return null;name=String(names[0]);
+ }
+ // Escape LIKE metacharacters and verify normalized equality before matching.
+ const escaped=name.replace(/[%_\\*]/g,c=>"\\"+c);
+ const query=new URLSearchParams({or:"(username.ilike."+escaped+",username.ilike.@"+escaped+")",select:"id,username,item,team,tracking,won_at",order:"won_at.desc,id.desc",limit:"100"});
+ // TikTok usernames have only letters, digits, periods and underscores.
+ if(!/^[a-z0-9_.]{1,100}$/.test(name))return null;
+ const wr=await fetch(url+"/rest/v1/wins?"+query,{headers:dbHeaders});
+ if(!wr.ok)throw Error("Winner lookup unavailable");
+ const rows=(await wr.json()).filter((w:any)=>userKey(w.username)===name);
+ return rows.find((w:any)=>w.tracking===tracking)||rows.find((w:any)=>!w.tracking)||null;
+ }
+ async function labelForWinner(w:any,orderId:string,pkg:string,auto=false){
+
  const path="/fulfillment/202309/packages/"+pkg+"/shipping_documents",q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),document_type:"SHIPPING_LABEL",document_size:"A6"};q.sign=await signed(path,q,"",secret);
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});const d=await r.json();
  if(!r.ok||String(d.code)!=="0")return {ok:true,package_id:pkg,tracking_saved:false,warning:"Label purchased or located, but document is not available yet. Retrieve it again; do not repurchase."};
@@ -125,13 +145,28 @@ Deno.serve(async(req:Request)=>{
   if(dr.ok&&String(detail.code)==="0"&&typeof detail.data?.tracking_number==="string")tracking=detail.data.tracking_number.trim();
  }
  if(!/^[A-Za-z0-9-]{5,100}$/.test(tracking))return {ok:true,package_id:pkg,doc_url,tracking_saved:false,warning:"TikTok has not returned a valid tracking number yet. Retrieve the label again."};
+ if(auto){
+  const order=await orderDetail(orderId);
+  w=await latestWinner(order,tracking);
+  if(!w)return {ok:true,package_id:pkg,order_id:orderId,doc_url,tracking_number:tracking,tracking_saved:false,warning:"No matching open winner record found for this TikTok order."};
+  if(w.tracking===tracking)return {ok:true,package_id:pkg,order_id:orderId,doc_url,tracking_number:tracking,tracking_saved:true,winner_username:w.username,winner_id:w.id};
+ }
  if(w.tracking&&w.tracking!==tracking)return {ok:true,package_id:pkg,doc_url,tracking_number:tracking,tracking_saved:false,warning:"Winner already has different tracking; nothing was overwritten."};
  const query=new URLSearchParams({id:"eq."+w.id,username:"eq."+w.username,item:"eq."+w.item,team:"eq."+w.team,tracking:"eq."+w.tracking});
  const save=await fetch(url+"/rest/v1/wins?"+query,{method:"PATCH",headers:{...dbHeaders,Prefer:"return=representation"},body:JSON.stringify({tracking})});
  const saved=save.ok?(await save.json()):[];
- return {ok:true,package_id:pkg,order_id:orderId,doc_url,tracking_number:tracking,tracking_saved:saved.length===1,warning:saved.length===1?undefined:"Tracking returned but winner changed or could not be saved. Verify the winner before retrying."};
+ return {ok:true,package_id:pkg,order_id:orderId,doc_url,tracking_number:tracking,tracking_saved:saved.length===1,winner_username:w.username,winner_id:w.id,warning:saved.length===1?undefined:"Tracking returned but winner changed or could not be saved. Verify the winner before retrying."};
  }
  if(input.action==="winner"){const w=await readWinner(input.winner_id);return w?reply({ok:true,winner:w}):reply({error:"Winner not found"},404);}
+ if(input.action==="auto_tracking"){
+ if(!validId(input.order_id)||!validId(input.package_id))return reply({error:"Valid order and package required"},400);
+ const order=await orderDetail(input.order_id);
+ if(!order)return reply({error:"TikTok order could not be verified"},409);
+ const hr=await fetch(url+"/rest/v1/shipping_purchase_history?"+new URLSearchParams({order_id:"eq."+input.order_id,package_id:"eq."+input.package_id,status:"eq.created",select:"package_id"}),{headers:dbHeaders});
+ const known=hr.ok&&(await hr.json()).length===1;
+ if(!known&&!(Array.isArray(order.packages)&&order.packages.some((p:any)=>String(p.id)===input.package_id)))return reply({error:"Package is not verified for this order"},409);
+ return reply(await labelForWinner(null,input.order_id,input.package_id,true));
+ }
  if(input.action==="winner_label"){
  if(!validId(input.order_id)||!validId(input.package_id)||input.confirm!==true)return reply({error:"Select and confirm a matching order and package"},400);
  const w=await readWinner(input.winner_id),o=await orderDetail(input.order_id);
@@ -186,7 +221,7 @@ Deno.serve(async(req:Request)=>{
  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
  const result=await r.json();
- if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(winner&&validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
+ if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
  if(!r.ok||String(result.code)!=="0")return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
  const data=result.data||{};
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
