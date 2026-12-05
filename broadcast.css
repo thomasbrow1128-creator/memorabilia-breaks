@@ -363,3 +363,11 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 
 /* Keep the TKS backdrop directly behind the center of the unchanged stream crop. */
 .broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) .broadcast-center{left:50%;top:var(--stream-logo-center-y,50%);transform:translate(-50%,-50%)}
+
+
+/* Break Tracker belongs to the board, not the viewport footer. */
+.broadcast-theme.has-break-ticker{padding-bottom:0}
+.broadcast-theme #boards .broadcast-ticker{box-sizing:border-box;bottom:auto!important;height:30px;padding-bottom:0;margin:4px 0 0;border-radius:5px;border:1px solid #4e95ff80;box-shadow:0 3px 12px #0006;max-width:100%}
+.broadcast-theme.stream-mode #boards .broadcast-ticker{margin:0!important;bottom:auto!important;z-index:80}
+.broadcast-theme.stream-mode:is([data-stream-board="teams"],[data-stream-board="pairs"],[data-stream-board="divisions"],[data-stream-board="sweet16"]) .stream-status{top:calc(var(--stream-fixed-top,160px) + var(--stream-grid-height,60vh) + 37px)}
+.broadcast-theme #boards .ticker-item img{flex:none}
