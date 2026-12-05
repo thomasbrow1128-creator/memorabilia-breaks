@@ -62,15 +62,18 @@ function fitStream(){
  const key=window.innerWidth+"x"+window.innerHeight;
  if(streamFrameKey!==key){streamFrameKey=key;streamFrameTop=Math.ceil(Math.max(110,header.getBoundingClientRect().bottom+126));}
  const page=document.getElementById("boardsPage"),pageRect=page.getBoundingClientRect();
- const left=Math.max(8,Math.round(pageRect.left+14)),right=Math.max(8,Math.round(window.innerWidth-pageRect.right+14));
+ const width=Math.max(0,Math.min(window.innerWidth-16,Math.round(pageRect.width-28)));
+ const left=(window.innerWidth-width)/2,right=left;
  const height=Math.max(100,Math.floor(Math.min(natural,window.innerHeight-streamFrameTop-64)));
  const cols=id==="teams"||id==="sweet16"?(narrow?4:8):4;
  const rows=id==="teams"||id==="sweet16"?teamRows:id==="pairs"?4:2;
  const rowHeight=(height-(rows-1)*6)/rows;
- const width=window.innerWidth-left-right;
  const px=n=>n+"px";
  const set=(k,v)=>{if(host.style.getPropertyValue(k)!==v)host.style.setProperty(k,v);};
  set("--stream-fixed-top",px(streamFrameTop));set("--stream-grid-height",px(height));set("--stream-fixed-left",px(left));set("--stream-fixed-right",px(right));
+ // Keep the animated background mark centered on the shared grid without moving its crop.
+ body.style.setProperty("--stream-logo-center-y",px(streamFrameTop+height/2));
+ body.style.setProperty("--stream-fixed-top",px(streamFrameTop));body.style.setProperty("--stream-grid-height",px(height));
  forceStreamStyle(grid,{"position":"fixed","top":px(streamFrameTop),"left":px(left),"right":"auto","bottom":"auto","width":px(width),"height":px(height),"min-height":px(height),"max-height":px(height),"min-width":px(width),"max-width":px(width),"box-sizing":"border-box","display":"grid","grid-template-columns":"repeat("+cols+", minmax(0, 1fr))","grid-template-rows":"repeat("+rows+", "+px(rowHeight)+")","grid-auto-rows":"0px","gap":"6px","padding":"0px","margin":"0px","border":"0px","overflow":"hidden","align-content":"start","align-items":"stretch","transform":"none"});
  for(const card of grid.querySelectorAll(id==="sweet16"?".s16-tile":".tile[data-target]")){
   forceStreamStyle(card,{"height":px(rowHeight),"min-height":px(rowHeight),"max-height":px(rowHeight),"box-sizing":"border-box","min-width":"0px","max-width":"100%","margin":"0px","overflow":"hidden","aspect-ratio":"auto","transform":"none"});
