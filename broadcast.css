@@ -375,6 +375,12 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 
 /* Compact TKS Family signature, stationary beside the scrolling claims. */
 .broadcast-ticker .ticker-label{gap:6px;padding:0 10px 0 5px;background:linear-gradient(110deg,#09182c,#17375b);border-right:1px solid #7BAFD480}
-.broadcast-ticker .ticker-brand{display:block;width:34px;height:26px;flex:none;object-fit:contain;mix-blend-mode:screen;filter:drop-shadow(0 0 3px #7BAFD455)}
+.broadcast-ticker .ticker-brand{display:block;width:34px;height:26px;flex:none;object-fit:contain;mix-blend-mode:screen;opacity:1;filter:brightness(1.25) drop-shadow(0 0 2px #7BAFD4) drop-shadow(0 0 6px #7BAFD4aa) drop-shadow(0 0 10px #ffd77888);animation:tksTickerGlow 2.2s ease-in-out infinite}
+@keyframes tksTickerGlow{
+ 0%,100%{filter:brightness(1.15) drop-shadow(0 0 2px #7BAFD4bb) drop-shadow(0 0 5px #7BAFD499) drop-shadow(0 0 10px #ffd77866);transform:scale(1)}
+ 50%{filter:brightness(1.5) drop-shadow(0 0 3px #c6e7ff) drop-shadow(0 0 9px #7BAFD4dd) drop-shadow(0 0 14px #ffd778aa);transform:scale(1.03)}
+}
+@media(prefers-reduced-motion:reduce){.broadcast-ticker .ticker-brand{animation:none!important}}
+.broadcast-theme[data-motion="still"] .broadcast-ticker .ticker-brand{animation:none}
 .broadcast-ticker .ticker-family{font-family:inherit;font-size:8px;line-height:1.05;font-weight:900;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;color:#f2f7ff;text-shadow:none}
 @media(max-width:600px){.broadcast-ticker .ticker-label{padding:0 6px 0 3px;gap:3px}.broadcast-ticker .ticker-brand{width:28px;height:24px}.broadcast-ticker .ticker-family{font-size:8px}}
