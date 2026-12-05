@@ -384,6 +384,11 @@
 <link rel="stylesheet" href="divisions.css">
 <link rel="stylesheet" href="neon.css">
 <link rel="stylesheet" href="broadcast.css?v=1">
+<style>
+.trk .tracking-link{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:normal;padding:5px 9px;border:1px solid #7BAFD4;border-radius:6px;background:#102941;color:#c2e5ff;font-weight:800;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.trk .tracking-link:hover,.trk .tracking-link:focus-visible{background:#24476b;color:#fff;outline:2px solid #7BAFD4;outline-offset:2px}
+.trk .tracking-carrier{display:block;color:#a9bdd8;font-size:10px;margin-top:4px}
+</style>
 </head>
 <body>
 <header class="compact">
@@ -796,6 +801,19 @@ function shown() {
   });
 }
 
+function ledgerTrackingLink(win) {
+  var raw=String(win.tracking||"").trim(), number=raw.toUpperCase().replace(/[\s-]/g,"");
+  var carrier=String(win.tracking_carrier||win.shipping_provider||win.carrier||"").toLowerCase();
+  var n=encodeURIComponent(number), url="", label="";
+  if(!/^[A-Z0-9]{8,60}$/.test(number))return null;
+  if(/usps|united states postal/.test(carrier)||(!carrier&&(/^(?:9[2345]\d{18,20}|[A-Z]{2}\d{9}US)$/.test(number)))){label="USPS";url="https://tools.usps.com/go/TrackConfirmAction?tLabels="+n;}
+  else if(/\bups\b|united parcel/.test(carrier)||(!carrier&&/^1Z[A-Z0-9]{16}$/.test(number))){label="UPS";url="https://www.ups.com/track?loc=en_US&tracknum="+n;}
+  else if(/fed\s*ex/.test(carrier)){label="FedEx";url="https://www.fedex.com/fedextrack/?trknbr="+n;}
+  else if(/dhl/.test(carrier)){label="DHL";url="https://www.dhl.com/us-en/home/tracking.html?tracking-id="+n;}
+  else {label="Carrier lookup";url="https://t.17track.net/en#nums="+n;}
+  return {url:url,label:label};
+}
+
 function render() {
   var host = L("ledger");
   host.innerHTML = "";
@@ -843,9 +861,26 @@ function render() {
     var tdTrk = document.createElement("td");
     tdTrk.className = "trk";
     if (w.tracking) {
-      var b = document.createElement("b");
-      b.textContent = w.tracking;
-      tdTrk.appendChild(b);
+      var info = ledgerTrackingLink(w);
+      if (info) {
+        var a = document.createElement("a");
+        a.className = "tracking-link";
+        a.href = info.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = w.tracking;
+        a.title = "Track shipment — " + info.label;
+        a.setAttribute("aria-label", "Track shipment " + w.tracking + " via " + info.label + " (opens new tab)");
+        tdTrk.appendChild(a);
+        var carrierLabel = document.createElement("small");
+        carrierLabel.className = "tracking-carrier";
+        carrierLabel.textContent = info.label + " · Track package";
+        tdTrk.appendChild(carrierLabel);
+      } else {
+        var b = document.createElement("b");
+        b.textContent = w.tracking;
+        tdTrk.appendChild(b);
+      }
     } else {
       var sp = document.createElement("span");
       sp.textContent = "not shipped yet";
