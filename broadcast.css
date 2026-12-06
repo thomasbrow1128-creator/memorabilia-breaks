@@ -406,7 +406,7 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .credit-dashboard td{padding:11px 9px;border-bottom:1px solid #7BAFD422;color:#e4edfb;font-size:12px;font-variant-numeric:tabular-nums}
 .credit-dashboard tr:hover td{background:#7BAFD40c}
 .credit-dashboard .who{color:#eaf3ff;text-shadow:none;font-weight:800}
-.credit-dashboard .givcount{color:#f3cd79}
+.broadcast-theme .credit-dashboard td.givcount,.broadcast-theme .credit-dashboard tr:hover td.givcount{background:transparent!important;color:#edf4ff!important;text-shadow:none!important;box-shadow:none!important;font-weight:700;font-variant-numeric:tabular-nums;border-radius:0!important}
 .credit-log-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .credit-log-tools input{flex:1 1 180px;max-width:320px}
 .credit-log-status{font-size:11px;color:#a9bddc;margin:10px 0}
