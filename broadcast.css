@@ -384,3 +384,33 @@ body.broadcast-theme::before,body.broadcast-theme::after{display:none!important}
 .broadcast-theme[data-motion="still"] .broadcast-ticker .ticker-brand{animation:none}
 .broadcast-ticker .ticker-family{font-family:inherit;font-size:8px;line-height:1.05;font-weight:900;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;color:#f2f7ff;text-shadow:none}
 @media(max-width:600px){.broadcast-ticker .ticker-label{padding:0 6px 0 3px;gap:3px}.broadcast-ticker .ticker-brand{width:28px;height:24px}.broadcast-ticker .ticker-family{font-size:8px}}
+
+/* Customer credit desk: scoped to the credit dashboard only. */
+.broadcast-theme .credit-dashboard{display:grid;gap:14px;max-width:1200px;margin:0 auto;color:#edf4ff}
+.credit-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.credit-stat{padding:15px 18px;background:linear-gradient(135deg,#182e4c,#0b162b);border:1px solid #7BAFD455;border-radius:10px;box-shadow:0 5px 18px #0005}
+.credit-stat span{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#a9bddc;margin-bottom:8px}
+.credit-stat strong{display:block;font-size:clamp(20px,3vw,30px);font-weight:850;color:#e8f4ff;font-variant-numeric:tabular-nums}
+.credit-stat:first-child strong{color:#f3cd79}
+.broadcast-theme .credit-dashboard .creditform,.broadcast-theme .credit-dashboard .credit-section{padding:16px 18px;margin:0;background:#0d1b33ed;border:1px solid #7BAFD444;border-radius:10px;box-shadow:0 5px 18px #0004}
+.credit-dashboard .credit-section h3,.credit-dashboard .creditformtitle{color:#f1f6ff;margin:0 0 13px;font-size:15px;font-weight:800;letter-spacing:.025em;text-shadow:none}
+.credit-dashboard .creditfields{gap:12px}
+.credit-dashboard .creditinput,.credit-log-tools input,.credit-log-tools select{min-width:0;color:#edf4ff;background:#142640;border:1px solid #769bd363;border-radius:7px;padding:9px 10px;font:inherit;font-size:13px}
+.credit-dashboard .creditactions{margin-top:12px}
+.credit-dashboard .creditbtn.add{background:#19553e;border-color:#6fd6aa;color:#d3ffec}
+.credit-dashboard .creditbtn.remove{background:#522c3c;border-color:#db8296;color:#ffe0e7}
+.credit-dashboard .creditbtn:disabled{opacity:.5;cursor:wait}
+.credit-dashboard .giventries,.credit-log-table{overflow:auto;max-width:100%;margin:0}
+.credit-dashboard table{width:100%;border-collapse:collapse;table-layout:auto}
+.credit-dashboard th{padding:11px 9px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#9fb9d2;background:#101e35;white-space:nowrap;border-bottom:1px solid #7BAFD444}
+.credit-dashboard td{padding:11px 9px;border-bottom:1px solid #7BAFD422;color:#e4edfb;font-size:12px;font-variant-numeric:tabular-nums}
+.credit-dashboard tr:hover td{background:#7BAFD40c}
+.credit-dashboard .who{color:#eaf3ff;text-shadow:none;font-weight:800}
+.credit-dashboard .givcount{color:#f3cd79}
+.credit-log-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.credit-log-tools input{flex:1 1 180px;max-width:320px}
+.credit-log-status{font-size:11px;color:#a9bddc;margin:10px 0}
+.credit-dashboard td.credit-positive{color:#7de7b4;font-weight:800}
+.credit-dashboard td.credit-negative{color:#ff9dac;font-weight:800}
+.credit-log-nav{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:#bcd0e8}
+@media(max-width:650px){.credit-summary{gap:5px}.credit-stat{padding:10px 8px}.credit-stat span{font-size:8px;letter-spacing:.02em}.credit-stat strong{font-size:17px}.broadcast-theme .credit-dashboard .creditform,.broadcast-theme .credit-dashboard .credit-section{padding:12px}.credit-dashboard table{min-width:530px}}
