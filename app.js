@@ -3048,6 +3048,28 @@ async function creditAdjust(name, delta, note) {
     throw new Error("Could not save the credit (" + res.status + ") " + txt);
   }
 
+  /* the movement is logged BEFORE any removal, so a row that goes is
+     still explained by a line that stays */
+  const log = await fetch(SB_WIN_URL + "/rest/v1/credit_log", {
+    method: "POST",
+    headers: {
+      "apikey": SB_WIN_KEY,
+      "Authorization": "Bearer " + SB_WIN_KEY,
+      "Content-Type": "application/json",
+      "Prefer": "return=minimal"
+    },
+    body: JSON.stringify({
+      username: personKey(who),
+      delta: move,
+      balance: after,
+      note: note || ""
+    })
+  });
+
+  if (!log.ok) {
+    throw new Error("Balance saved, but the log entry failed (" + log.status + ")");
+  }
+
   /* ---------- ZERO MEANS GONE ----------
 
      A customer at $0.00 is not a customer with credit - they are a
@@ -3085,28 +3107,6 @@ async function creditAdjust(name, delta, note) {
       delta: move,
       removed: true
     };
-  }
-
-  /* the movement is logged BEFORE any removal, so a row that goes is
-     still explained by a line that stays */
-  const log = await fetch(SB_WIN_URL + "/rest/v1/credit_log", {
-    method: "POST",
-    headers: {
-      "apikey": SB_WIN_KEY,
-      "Authorization": "Bearer " + SB_WIN_KEY,
-      "Content-Type": "application/json",
-      "Prefer": "return=minimal"
-    },
-    body: JSON.stringify({
-      username: personKey(who),
-      delta: move,
-      balance: after,
-      note: note || ""
-    })
-  });
-
-  if (!log.ok) {
-    throw new Error("Balance saved, but the log entry failed (" + log.status + ")");
   }
 
   return { username: personKey(who), amount: after, before: before, delta: move };
@@ -3289,14 +3289,44 @@ function creditControls(person) {
 }
 
 /* ---------- THE CREDIT PAGE (control side) ---------- */
+let creditRenderGeneration=0;
+async function renderCreditActivity(dashboard,generation){
+ const section=document.createElement("section");section.className="credit-section credit-activity";
+ const title=document.createElement("h3");title.textContent="Credit activity log";
+ const tools=document.createElement("div");tools.className="credit-log-tools";
+ const search=document.createElement("input");search.type="search";search.placeholder="Search username";search.setAttribute("aria-label","Search credit activity");
+ const type=document.createElement("select");type.setAttribute("aria-label","Filter credit activity");for(const [v,t] of [["all","All transactions"],["add","Credit added"],["remove","Credit removed"]]){const opt=document.createElement("option");opt.value=v;opt.textContent=t;type.append(opt);}
+ const refresh=document.createElement("button");refresh.className="ghost";refresh.textContent="Refresh";refresh.type="button";tools.append(search,type,refresh);
+ const content=document.createElement("div");content.className="credit-log-table";const nav=document.createElement("div");nav.className="credit-log-nav";const status=document.createElement("p");status.className="credit-log-status";status.setAttribute("role","status");section.append(title,tools,status,content,nav);dashboard.append(section);
+ let page=0,serial=0;const size=15;
+ const fmt=n=>Number(n||0).toLocaleString("en-US",{style:"currency",currency:"USD"});
+ async function load(){
+  const run=++serial;status.textContent="Loading activity…";nav.replaceChildren();
+  try{
+   const q=new URLSearchParams({select:"username,delta,balance,note,created_at,id",order:"created_at.desc,id.desc",offset:String(page*size),limit:String(size+1)});
+   const name=search.value.trim().replace(/^@/,"");if(name)q.set("username","ilike.*"+name.replace(/[\\%_*]/g,c=>"\\"+c)+"*");
+   if(type.value==="add")q.set("delta","gt.0");if(type.value==="remove")q.set("delta","lt.0");
+   const res=await fetch(SB_WIN_URL+"/rest/v1/credit_log?"+q,{headers:{apikey:SB_WIN_KEY,Authorization:"Bearer "+SB_WIN_KEY}});
+   if(!res.ok)throw Error("Could not read credit history ("+res.status+")");
+   const rows=await res.json();if(run!==serial||generation!==creditRenderGeneration||currentTab!=="credit")return;
+   content.replaceChildren();status.textContent=rows.length?"Newest first · timestamps in local time":"No matching credit transactions.";
+   const table=document.createElement("table");const head=document.createElement("thead");head.innerHTML="<tr><th>Customer</th><th>Action</th><th>Change</th><th>Balance after</th><th>Date &amp; time</th><th>Note</th></tr>";table.append(head);const body=document.createElement("tbody");
+   for(const row of rows.slice(0,size)){const tr=document.createElement("tr");const delta=Number(row.delta);const date=new Date(row.created_at);const values=["@"+row.username,delta>0?"Added":"Removed",(delta>0?"+":"−")+fmt(Math.abs(delta)),fmt(row.balance),isNaN(date)?"—":date.toLocaleString(),row.note||"—"];for(let i=0;i<values.length;i++){const cell=document.createElement("td");cell.textContent=values[i];if(i===1||i===2)cell.className=delta>0?"credit-positive":"credit-negative";tr.append(cell);}body.append(tr);}table.append(body);content.append(table);
+   const prev=document.createElement("button"),next=document.createElement("button"),label=document.createElement("span");prev.type=next.type="button";prev.className=next.className="ghost";prev.textContent="‹ Previous";next.textContent="Next ›";prev.disabled=page===0;next.disabled=rows.length<=size;label.textContent="Page "+(page+1);prev.onclick=()=>{page--;load()};next.onclick=()=>{page++;load()};nav.append(prev,label,next);
+  }catch(e){if(run===serial&&generation===creditRenderGeneration&&currentTab==="credit"){content.replaceChildren();status.textContent=e.message;}}
+ }
+ let debounce;search.oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{page=0;load()},250)};type.onchange=()=>{page=0;load()};refresh.onclick=()=>load();load();
+}
 async function renderCredit() {
   const host = $("boards");
   if (!host) return;
 
+  const generation=++creditRenderGeneration;
   let rows = [];
   try {
     rows = await creditReadAll();
   } catch (err) {
+    if(currentTab!=="credit"||generation!==creditRenderGeneration)return;
     host.innerHTML = "";
     const p = document.createElement("p");
     p.className = "empty";
@@ -3305,7 +3335,13 @@ async function renderCredit() {
     return;
   }
 
+  if(currentTab!=="credit"||generation!==creditRenderGeneration)return;
   host.innerHTML = "";
+  const dashboard=document.createElement("div");dashboard.className="credit-dashboard";host.appendChild(dashboard);
+  const summary=document.createElement("div");summary.className="credit-summary";dashboard.appendChild(summary);
+  const money=n=>Number(n||0).toLocaleString("en-US",{style:"currency",currency:"USD"});
+  const active=rows.filter(r=>Math.abs(Number(r.amount)||0)>0.0001);
+  for(const [label,value] of [["Outstanding credit",money(active.reduce((sum,r)=>sum+Math.max(0,Number(r.amount)||0),0))],["Active balances",String(active.length)],["Negative balances",money(active.reduce((sum,r)=>sum+Math.min(0,Number(r.amount)||0),0))]]){const card=document.createElement("div");card.className="credit-stat";const small=document.createElement("span");small.textContent=label;const strong=document.createElement("strong");strong.textContent=value;card.append(small,strong);summary.append(card);}
 
   /* ---------- THE ENTRY FORM ----------
 
@@ -3379,7 +3415,9 @@ async function renderCredit() {
     const who = nameIn.value.trim();
     const val = Number(amtIn.value) || 0;
     if (!who) { $("saved").textContent = "Enter a username."; nameIn.focus(); return; }
-    if (!val) { $("saved").textContent = "Enter an amount."; amtIn.focus(); return; }
+    if (!(val>0)) { $("saved").textContent = "Enter a positive amount."; amtIn.focus(); return; }
+    if(addBtn.disabled||remBtn.disabled)return;
+    addBtn.disabled=remBtn.disabled=true;
     try {
       const out = await creditAdjust(who, sign * val, "desk entry");
       $("saved").textContent = personName(out.username) + " credit is now $" +
@@ -3388,7 +3426,7 @@ async function renderCredit() {
       renderCredit();
     } catch (err) {
       $("saved").textContent = err.message;
-    }
+    } finally {addBtn.disabled=remBtn.disabled=false;}
   }
 
   const actions = document.createElement("div");
@@ -3419,7 +3457,7 @@ async function renderCredit() {
     if (ev.key === "Enter") { ev.preventDefault(); amtIn.focus(); }
   });
 
-  host.appendChild(form);
+  dashboard.appendChild(form);
 
   /* ---------- THEN EVERY CUSTOMER WHO HAS A BALANCE ---------- */
   const table = document.createElement("table");
@@ -3471,15 +3509,16 @@ async function renderCredit() {
   const wrap = document.createElement("div");
   wrap.className = "giventries";
   wrap.appendChild(table);
-  host.appendChild(wrap);
+  const balances=document.createElement("section");balances.className="credit-section";const balanceTitle=document.createElement("h3");balanceTitle.textContent="Customer balances";balances.append(balanceTitle,wrap);dashboard.appendChild(balances);
 
   if (!withCredit.length) {
     const p = document.createElement("p");
     p.className = "empty";
     p.textContent = "No credit on any account. Type a username and an amount above, " +
       "then press Add - they will appear here and can be adjusted from then on.";
-    host.appendChild(p);
+    balances.appendChild(p);
   }
+  renderCreditActivity(dashboard,generation);
 }
 
 /* ============================================================
