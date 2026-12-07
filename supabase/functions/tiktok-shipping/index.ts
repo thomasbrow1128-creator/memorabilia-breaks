@@ -187,7 +187,7 @@ Deno.serve(async(req:Request)=>{
  async function findCombineGroup(orderId:string,exactId?:string){
   let cursor="",seen=new Set<string>();
   for(let page=0;page<20;page++){
-   const q:Record<string,string>={page_size:"50"};if(cursor)q.page_token=cursor;
+   const q:Record<string,string>={page_size:"50",order_id_list:orderId};if(cursor)q.page_token=cursor;
    const d=await combineCall("/fulfillment/202309/combinable_packages/search",q);
    if(!Array.isArray(d?.combinable_packages))throw Error("Unexpected eligibility response");
    const g=d.combinable_packages.find((g:any)=>validId(g.id)&&(!exactId||g.id===exactId)&&Array.isArray(g.order_ids)&&g.order_ids.length>1&&g.order_ids.every(validId)&&g.order_ids.includes(orderId));
@@ -301,6 +301,15 @@ Deno.serve(async(req:Request)=>{
  }
 
  if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
+ if(input.action==="rates"&&String(result.code)==="21001001"){
+  try{
+   const {group}=await findCombineGroup(input.order_id);
+   if(group){
+    const ids=[...new Set<string>(group.order_ids)];
+    return reply({ok:true,combine_required:true,group:{id:group.id,order_ids:ids},choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
+   }
+  }catch(e){console.warn("Targeted combined shipping lookup failed",e instanceof Error?e.message.slice(0,160):"unknown");}
+ }
  if(!r.ok||String(result.code)!=="0"){
  const detail=typeof result.message==="string"?result.message.slice(0,300):"";
  console.warn("TikTok shipping rejected",input.action,String(result.code),String(result.request_id||""));
