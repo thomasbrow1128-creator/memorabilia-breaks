@@ -251,6 +251,7 @@ Deno.serve(async(req:Request)=>{
  if(input.winner_id){winner=await readWinner(input.winner_id);if(!winner||winner.tracking||input.confirm_winner!==true||!(await matchesWinner(winner,order)))return reply({error:"Confirm an untracked winner and matching TikTok customer before requesting rates"},409);}
  if(order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
  const lineIds=Array.isArray(order.line_items)?[...new Set(order.line_items.map((i:any)=>i.id).filter(validId))]:[];
+ if(validId(order.warehouse_id))payload.warehouse_id=order.warehouse_id;
  if(lineIds.length)payload.order_line_item_ids=lineIds;
  
  }else if(input.action==="label"){
@@ -261,15 +262,30 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="orders"||input.action==="eligible")q.page_size="50";
  if(input.action==="label"){q.document_type="SHIPPING_LABEL";q.document_size="A6";}
  if(input.action==="orders"&&typeof input.page_token==="string"&&input.page_token.length<4096&&input.page_token)q.page_token=input.page_token;
- const body=method==="POST"?JSON.stringify(payload):"";
+ let body=method==="POST"?JSON.stringify(payload):"";
  stage="Shipping request signature";
  q.sign=await signed(path,q,body,secret);
  stage="TikTok shipping API request";
- const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
+ let r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
- const result=await r.json();
+ let result=await r.json();
+ // Rate lookup only: all lines of a single order are being shipped.
+ // TikTok permits omitting optional line IDs to quote the entire order.
+ // Never retry a purchase or other mutating operation automatically.
+ if(input.action==="rates"&&String(result.code)==="21001001"&&Array.isArray(payload.order_line_item_ids)){
+  console.warn("Rate parameters rejected; retrying whole-order quote without optional line IDs",String(result.request_id||""));
+  delete payload.order_line_item_ids;
+  body=JSON.stringify(payload);delete q.sign;q.timestamp=String(Math.floor(Date.now()/1000));q.sign=await signed(path,q,body,secret);
+  r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body});
+  result=await r.json();
+ }
+
  if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
- if(!r.ok||String(result.code)!=="0")return reply({error:"TikTok request rejected",code:result.code,request_id:result.request_id},502);
+ if(!r.ok||String(result.code)!=="0"){
+ const detail=typeof result.message==="string"?result.message.slice(0,300):"";
+ console.warn("TikTok shipping rejected",input.action,String(result.code),String(result.request_id||""));
+ return reply({error:"TikTok "+(input.action==="rates"?"rate lookup":input.action==="purchase"?"label purchase":input.action==="label"?"label retrieval":"shipping request")+" rejected"+(detail?": "+detail:"")+(input.action==="purchase"?". Check Seller Center before retrying.":""),code:result.code,request_id:result.request_id},502);
+ }
  const data=result.data||{};
  if(input.action==="eligible")return reply({ok:true,groups:data.combinable_packages||[],next_page_token:data.next_page_token||""});
  if(input.action==="rates"){const services=(data.shipping_services||[]).map((v:any)=>({id:v.id,name:v.name,price:v.price,currency:v.currency,earliest_delivery_days:v.earliest_delivery_days,latest_delivery_days:v.latest_delivery_days,shipping_provider_name:v.shipping_provider_name,is_default:v.is_default===true,shipping_fee:v.shipping_fee}));console.info("Eligible shipping services returned",services.length);return reply({ok:true,services,service_count:services.length,warehouse_used:!!payload.warehouse_id,line_item_count:Array.isArray(payload.order_line_item_ids)?payload.order_line_item_ids.length:0,quote:await seal({kind:"quote",shop,order_id:input.order_id,payload,services,winner,exp:Date.now()+300000}),purchase_enabled:env("SHIPPING_PURCHASE_ENABLED")!=="false"});}
