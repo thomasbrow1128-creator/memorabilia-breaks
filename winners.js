@@ -741,3 +741,98 @@ function initWinners() {
   startWinnersWatch();
 }
 
+
+
+/* PDF label import: local extraction, exact automatic matches, ambiguous review. */
+(function(){
+ const $=id=>document.getElementById(id);
+ const normalize=s=>String(s||"").trim().replace(/^@/,"").toLowerCase();
+ const compact=s=>normalize(s).replace(/[._\s-]/g,"");
+ const trackingKey=s=>String(s||"").replace(/[\s-]/g,"").toUpperCase();
+ const validTracking=s=>/^(?:1Z[A-Z0-9]{16}|[0-9]{12}|[0-9]{15}|[0-9]{20}|[0-9]{22}|[0-9]{26}|[0-9]{30}|[A-Z]{2}[0-9]{9}[A-Z]{2})$/.test(s);
+ function distance(a,b){let row=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,row[j]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next;}return row[b.length];}
+ function extract(lines){
+  const names=new Set(),tracks=new Set(),orders=new Set();
+  for(let i=0;i<lines.length;i++){
+   const line=lines[i],next=lines[i+1]||"";
+   for(const m of line.matchAll(/(?:buyer\s*(?:user\s*name|handle|nickname)|customer\s*(?:user\s*name|handle)|tiktok\s*(?:user\s*name|handle)|user\s*name)\s*[:#]?\s*(@?[a-z0-9_.]{2,64})?/gi)){
+    const n=normalize(m[1]||next);if(/^[a-z0-9_.]{2,64}$/.test(n)&&!["tracking","number","order","id","name","address","item"].includes(n))names.add(n);
+   }
+   for(const m of line.matchAll(/(?:^|\s)@([a-z0-9_.]{2,64})(?=$|\s|[,;])/gi))names.add(normalize(m[1]));
+   if(/\b(?:tracking|trk)\s*(?:number|no\.?|#|id)?\b/i.test(line)){
+    const tail=line.replace(/^.*?\b(?:tracking|trk)\s*(?:number|no\.?|#|id)?\s*[:#-]?\s*/i,"");
+    for(const raw of [tail,next]){const n=trackingKey(raw);if(validTracking(n))tracks.add(n);for(const m of raw.matchAll(/\b(?:1Z[A-Z0-9]{16}|[0-9]{12,30}|[A-Z]{2}[0-9]{9}[A-Z]{2})\b/gi)){const t=trackingKey(m[0]);if(validTracking(t))tracks.add(t);}}
+   }
+   for(const m of line.matchAll(/\b1Z[A-Z0-9]{16}\b/gi))tracks.add(trackingKey(m[0]));
+   for(const m of line.matchAll(/\b(?:order\s*(?:id|number|no\.?|#))\s*[:#]?\s*(\d{15,32})\b/gi))orders.add(m[1]);
+  }
+  return {names:[...names],tracks:[...tracks],orders:[...orders]};
+ }
+ async function pdfPages(file){
+  const pdfjs=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs";
+  const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+  try{if(doc.numPages>300)throw Error("Please split PDFs larger than 300 pages.");const result=[];
+   for(let page=1;page<=doc.numPages;page++){
+    const p=await doc.getPage(page),tc=await p.getTextContent(),rows=[];
+    for(const t of tc.items){if(typeof t.str!=="string"||!t.str.trim())continue;const y=t.transform[5];let row=rows.find(r=>Math.abs(r.y-y)<=2.5);if(!row){row={y,items:[]};rows.push(row);}row.items.push({x:t.transform[4],s:t.str});}
+    const lines=rows.sort((a,b)=>b.y-a.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.s).join(" ").trim());
+    result.push({...extract(lines),page,hasText:lines.length>0});p.cleanup();
+   }return result;
+  }finally{await doc.destroy();}
+ }
+ async function freshWins(){const all=[];for(let offset=0;offset<50000;offset+=500){const r=await fetch(SB_URL+"/rest/v1/wins?select=id,username,item,team,tracking,won_at&order=won_at.desc,id.desc&limit=500&offset="+offset,{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY}});if(!r.ok)throw Error("Could not read winners ("+r.status+")");const rows=await r.json();all.push(...rows);if(rows.length<500)return all;}throw Error("Winner list too large; import stopped.");}
+ async function savePair(row,tracking){
+  const qs=new URLSearchParams({id:"eq."+row.id,username:"eq."+row.username,or:"(tracking.is.null,tracking.eq.)",select:"id,tracking"});
+  const r=await fetch(SB_URL+"/rest/v1/wins?"+qs,{method:"PATCH",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({tracking})});
+  if(!r.ok)throw Error("Save failed ("+r.status+")");const saved=await r.json();if(saved.length!==1||saved[0].tracking!==tracking)throw Error("Winner changed or tracking is no longer empty.");
+ }
+ function pairsFromPages(pages){
+  const pairs=[],used=new Set();
+  const emit=(name,track,source,auto)=>pairs.push({name,track,source,auto});
+  for(const p of pages)if(p.names.length===1&&p.tracks.length===1){emit(p.names[0],p.tracks[0],"Page "+p.page,true);used.add(p.page);}
+  for(let i=0;i+1<pages.length;i++){const a=pages[i],b=pages[i+1];if(used.has(a.page)||used.has(b.page))continue;const name=a.names.length===1&&!a.tracks.length&&b.tracks.length===1&&!b.names.length?a:b.names.length===1&&!b.tracks.length&&a.tracks.length===1&&!a.names.length?b:null;if(!name)continue;const label=name===a?b:a;const common=name.orders.some(x=>label.orders.includes(x));emit(name.names[0],label.tracks[0],"Pages "+a.page+"–"+b.page,common);used.add(a.page);used.add(b.page);}
+  const map=new Map();for(const p of pairs){const k=p.name+"|"+p.track;if(!map.has(k)||p.auto)map.set(k,p);}
+  return {pairs:[...map.values()],unpaired:pages.filter(p=>!used.has(p.page)).map(p=>p.page)};
+ }
+ function boot(){
+  const input=$("winnerLabelPdf"),button=$("winnerLabelImport"),status=$("winnerLabelStatus"),review=$("winnerLabelReview");if(!input||!button||!status||!review)return;
+  button.onclick=async()=>{
+   const file=input.files?.[0];if(!file){status.textContent="Choose a label PDF first.";return;}
+   if(file.size>40*1024*1024){status.textContent="PDF exceeds 40 MB; split the file first.";return;}
+   button.disabled=true;review.replaceChildren();status.textContent="Reading PDF locally…";
+   let saved=0,skipped=0;
+   try{
+    const pages=await pdfPages(file),parsed=pairsFromPages(pages),rows=await freshWins();
+    const claimed=new Map();for(const w of rows)if(w.tracking){const k=trackingKey(w.tracking);if(!claimed.has(k))claimed.set(k,new Set());claimed.get(k).add(normalize(w.username));}
+    const duplicateNames=new Map();for(const p of parsed.pairs){if(!duplicateNames.has(p.track))duplicateNames.set(p.track,new Set());duplicateNames.get(p.track).add(p.name);}
+    const reserved=new Set(),pending=[];
+    const open=()=>rows.filter(w=>!String(w.tracking||"").trim()&&!reserved.has(w.id));
+    for(const p of parsed.pairs){
+     if(claimed.has(p.track)){skipped++;continue;}
+     const exact=open().filter(w=>normalize(w.username)===p.name);
+     const conflicts=duplicateNames.get(p.track).size>1;
+     if(p.auto&&!conflicts&&exact.length){const w=exact[0];try{await savePair(w,p.track);w.tracking=p.track;claimed.set(p.track,new Set([p.name]));saved++;}catch(e){pending.push({...p,reason:e.message});}continue;}
+     pending.push({...p,reason:conflicts?"Tracking appears with multiple usernames":!p.auto?"Adjacent pages need confirmation":"No exact open username"});
+    }
+    for(const p of pending){
+     const box=document.createElement("div");box.style.cssText="padding:10px 0;border-top:1px solid #ffffff26";
+     const label=document.createElement("p");label.textContent=p.source+" · @"+p.name+" · "+p.track+" — "+p.reason;box.append(label);
+     const candidates=open().map(w=>({w,d:distance(compact(w.username),compact(p.name))})).sort((a,b)=>a.d-b.d).slice(0,8);
+     const sel=document.createElement("select");const blank=document.createElement("option");blank.value="";blank.textContent="Select correct unfilled winner";sel.append(blank);
+     for(const c of candidates){const o=document.createElement("option");o.value=c.w.id;o.textContent="@"+c.w.username+" · "+(c.w.item||"")+" · "+new Date(c.w.won_at).toLocaleString();sel.append(o);}
+     const apply=document.createElement("button");apply.type="button";apply.textContent="Confirm tracking";apply.onclick=async()=>{
+      const w=rows.find(x=>x.id===sel.value);if(!w||w.tracking||reserved.has(w.id)||claimed.has(p.track)){label.textContent="Already assigned or no eligible winner selected.";return;}
+      if(!confirm("Assign "+p.track+" to @"+w.username+"?"))return;apply.disabled=true;reserved.add(w.id);claimed.set(p.track,new Set([normalize(w.username)]));
+      try{await savePair(w,p.track);w.tracking=p.track;saved++;label.textContent="Saved "+p.track+" to @"+w.username;sel.remove();apply.remove();await refreshWinnersPage();status.textContent=saved+" tracking numbers saved; "+skipped+" already present.";}
+      catch(e){reserved.delete(w.id);claimed.delete(p.track);apply.disabled=false;label.textContent=e.message;}
+     };box.append(sel,apply);review.append(box);
+    }
+    if(parsed.unpaired.length){const p=document.createElement("p");p.textContent="Unpaired pages (not written): "+parsed.unpaired.join(", ")+". Check whether usernames and tracking are selectable text in the PDF.";review.append(p);}
+    status.textContent=saved+" tracking numbers saved automatically · "+pending.length+" need review · "+skipped+" already present · "+parsed.unpaired.length+" unpaired pages.";
+    await refreshWinnersPage();
+   }catch(e){status.textContent="Import stopped: "+e.message+" — "+saved+" already saved. Re-uploading skips existing tracking.";await refreshWinnersPage();}finally{button.disabled=false;}
+  };
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
+})();
