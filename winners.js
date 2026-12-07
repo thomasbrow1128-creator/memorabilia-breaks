@@ -772,14 +772,35 @@ function initWinners() {
   const pdfjs=await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs";
   const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+  let worker=null;
+  async function getWorker(){
+   if(worker)return worker;
+   const mod=await import("https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js");
+   worker=await mod.createWorker("eng",1,{workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js",corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0",langPath:"https://tessdata.projectnaptha.com/4.0.0",logger:m=>{if(m.status==="recognizing text"){$("winnerLabelStatus").textContent="Recognizing scanned text… "+Math.round(m.progress*100)+"%";}}});
+   return worker;
+  }
   try{if(doc.numPages>300)throw Error("Please split PDFs larger than 300 pages.");const result=[];
    for(let page=1;page<=doc.numPages;page++){
+    $("winnerLabelStatus").textContent="Reading page "+page+" of "+doc.numPages+"…";
     const p=await doc.getPage(page),tc=await p.getTextContent(),rows=[];
     for(const t of tc.items){if(typeof t.str!=="string"||!t.str.trim())continue;const y=t.transform[5];let row=rows.find(r=>Math.abs(r.y-y)<=2.5);if(!row){row={y,items:[]};rows.push(row);}row.items.push({x:t.transform[4],s:t.str});}
     const lines=rows.sort((a,b)=>b.y-a.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.s).join(" ").trim());
-    result.push({...extract(lines),page,hasText:lines.length>0});p.cleanup();
+    let data=extract(lines),ocr=false,confidence=100;
+    if(!data.names.length||!data.tracks.length){
+     $("winnerLabelStatus").textContent="Scanning image on page "+page+" of "+doc.numPages+"…";
+     const v=p.getViewport({scale:1}),scale=Math.min(4,3000/Math.max(v.width,v.height)),viewport=p.getViewport({scale});
+     const canvas=document.createElement("canvas");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     try{
+      await p.render({canvasContext:canvas.getContext("2d",{willReadFrequently:true}),viewport,background:"white"}).promise;
+      const w=await getWorker(),r=await w.recognize(canvas);
+      const scanned=extract(String(r.data.text||"").split(/\r?\n/).map(t=>t.trim()).filter(Boolean));
+      data={names:[...new Set([...data.names,...scanned.names])],tracks:[...new Set([...data.tracks,...scanned.tracks])],orders:[...new Set([...data.orders,...scanned.orders])]};
+      ocr=true;confidence=Number(r.data.confidence)||0;
+     }finally{canvas.width=canvas.height=0;}
+    }
+    result.push({...data,page,hasText:lines.length>0||ocr,ocr,confidence});p.cleanup();
    }return result;
-  }finally{await doc.destroy();}
+  }finally{try{if(worker)await worker.terminate();}finally{await doc.destroy();}}
  }
  async function freshWins(){const all=[];for(let offset=0;offset<50000;offset+=500){const r=await fetch(SB_URL+"/rest/v1/wins?select=id,username,item,team,tracking,won_at&order=won_at.desc,id.desc&limit=500&offset="+offset,{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY}});if(!r.ok)throw Error("Could not read winners ("+r.status+")");const rows=await r.json();all.push(...rows);if(rows.length<500)return all;}throw Error("Winner list too large; import stopped.");}
  async function savePair(row,tracking){
@@ -790,8 +811,8 @@ function initWinners() {
  function pairsFromPages(pages){
   const pairs=[],used=new Set();
   const emit=(name,track,source,auto)=>pairs.push({name,track,source,auto});
-  for(const p of pages)if(p.names.length===1&&p.tracks.length===1){emit(p.names[0],p.tracks[0],"Page "+p.page,true);used.add(p.page);}
-  for(let i=0;i+1<pages.length;i++){const a=pages[i],b=pages[i+1];if(used.has(a.page)||used.has(b.page))continue;const name=a.names.length===1&&!a.tracks.length&&b.tracks.length===1&&!b.names.length?a:b.names.length===1&&!b.tracks.length&&a.tracks.length===1&&!a.names.length?b:null;if(!name)continue;const label=name===a?b:a;const common=name.orders.some(x=>label.orders.includes(x));emit(name.names[0],label.tracks[0],"Pages "+a.page+"–"+b.page,common);used.add(a.page);used.add(b.page);}
+  for(const p of pages)if(p.names.length===1&&p.tracks.length===1){emit(p.names[0],p.tracks[0],"Page "+p.page+(p.ocr?" (image scan)":""),!p.ocr);used.add(p.page);}
+  for(let i=0;i+1<pages.length;i++){const a=pages[i],b=pages[i+1];if(used.has(a.page)||used.has(b.page))continue;const name=a.names.length===1&&!a.tracks.length&&b.tracks.length===1&&!b.names.length?a:b.names.length===1&&!b.tracks.length&&a.tracks.length===1&&!a.names.length?b:null;if(!name)continue;const label=name===a?b:a;const common=name.orders.some(x=>label.orders.includes(x));emit(name.names[0],label.tracks[0],"Pages "+a.page+"–"+b.page+((a.ocr||b.ocr)?" (image scan)":""),common&&!a.ocr&&!b.ocr);used.add(a.page);used.add(b.page);}
   const map=new Map();for(const p of pairs){const k=p.name+"|"+p.track;if(!map.has(k)||p.auto)map.set(k,p);}
   return {pairs:[...map.values()],unpaired:pages.filter(p=>!used.has(p.page)).map(p=>p.page)};
  }
@@ -813,7 +834,7 @@ function initWinners() {
      const exact=open().filter(w=>normalize(w.username)===p.name);
      const conflicts=duplicateNames.get(p.track).size>1;
      if(p.auto&&!conflicts&&exact.length){const w=exact[0];try{await savePair(w,p.track);w.tracking=p.track;claimed.set(p.track,new Set([p.name]));saved++;}catch(e){pending.push({...p,reason:e.message});}continue;}
-     pending.push({...p,reason:conflicts?"Tracking appears with multiple usernames":!p.auto?"Adjacent pages need confirmation":"No exact open username"});
+     pending.push({...p,reason:conflicts?"Tracking appears with multiple usernames":!p.auto?"Image scan or adjacent pages need confirmation":"No exact open username"});
     }
     for(const p of pending){
      const box=document.createElement("div");box.style.cssText="padding:10px 0;border-top:1px solid #ffffff26";
@@ -828,7 +849,7 @@ function initWinners() {
       catch(e){reserved.delete(w.id);claimed.delete(p.track);apply.disabled=false;label.textContent=e.message;}
      };box.append(sel,apply);review.append(box);
     }
-    if(parsed.unpaired.length){const p=document.createElement("p");p.textContent="Unpaired pages (not written): "+parsed.unpaired.join(", ")+". Check whether usernames and tracking are selectable text in the PDF.";review.append(p);}
+    if(parsed.unpaired.length){const p=document.createElement("p");p.textContent="Unpaired pages (not written): "+parsed.unpaired.join(", ")+". No unambiguous username/tracking pair was recognized; check image clarity and label layout.";review.append(p);}
     status.textContent=saved+" tracking numbers saved automatically · "+pending.length+" need review · "+skipped+" already present · "+parsed.unpaired.length+" unpaired pages.";
     await refreshWinnersPage();
    }catch(e){status.textContent="Import stopped: "+e.message+" — "+saved+" already saved. Re-uploading skips existing tracking.";await refreshWinnersPage();}finally{button.disabled=false;}
