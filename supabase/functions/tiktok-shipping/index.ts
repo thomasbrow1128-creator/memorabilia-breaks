@@ -104,10 +104,13 @@ Deno.serve(async(req:Request)=>{
  }
  async function matchesWinner(w:any,o:any){
  if(!w||!o||!userKey(w.username))return false;
- const actual=userKey(o.buyer_username||o.buyer_nickname);
- if(actual)return actual===userKey(w.username);
+ const wanted=userKey(w.username),handle=userKey(o.buyer_username),nickname=userKey(o.buyer_nickname);
+ // The actual TikTok handle or an exact stored order-to-customer association
+ // is stronger evidence than a display nickname, which can change.
+ if(handle===wanted&&handle)return true;
  const r=await fetch(url+"/rest/v1/entries?"+new URLSearchParams({order_id:"eq."+String(o.id),select:"username"}),{headers:dbHeaders});
- if(!r.ok)return false;const names=[...new Set((await r.json()).map((e:any)=>userKey(e.username)).filter(Boolean))];return names.length===1&&names[0]===userKey(w.username);
+ if(r.ok){const names=[...new Set((await r.json()).map((e:any)=>userKey(e.username)).filter(Boolean))];if(names.length===1&&names[0]===wanted)return true;if(names.length)return false;}
+ return !handle&&!!nickname&&nickname===wanted;
  }
  function sameWinner(a:any,b:any){return !!a&&!!b&&["id","username","item","team","tracking"].every(k=>a[k]===b[k]);}
  async function latestWinner(o:any,tracking:string){
@@ -291,7 +294,17 @@ Deno.serve(async(req:Request)=>{
  const dr=await fetch("https://open-api.tiktokglobalshop.com"+detailPath+"?"+new URLSearchParams(detailQuery),{headers:{"x-tts-access-token":token,"Content-Type":"application/json"}});
  const dd=await dr.json();const order=Array.isArray(dd.data?.orders)?dd.data.orders.find((o:any)=>String(o.id)===input.order_id):null;
  if(!dr.ok||String(dd.code)!=="0"||!order)return reply({error:"Unable to verify order details for shipping rates",code:dd.code},502);
- if(input.winner_id){winner=await readWinner(input.winner_id);if(!winner||winner.tracking||input.confirm_winner!==true||!(await matchesWinner(winner,order)))return reply({error:"Confirm an untracked winner and matching TikTok customer before requesting rates"},409);}
+ if(input.winner_id){
+ winner=await readWinner(input.winner_id);
+ if(!winner)return reply({error:"Selected winner no longer exists. Reopen Winners."},409);
+ if(winner.tracking)return reply({error:"This winner already has tracking. Retrieve the existing label or select another untracked winner.",code:"WINNER_TRACKED"},409);
+ if(input.confirm_winner!==true)return reply({error:"Select and confirm the winner's order first."},409);
+ if(!(await matchesWinner(winner,order))){
+  // Rate estimates do not assign tracking or purchase anything. A mismatched
+  // order may still be quoted, but it must not be silently linked to a winner.
+  return reply({ok:true,winner_match_required:true,order_id:input.order_id,warning:"TikTok customer could not be verified against the winner. Verify the order in Seller Center or request rates without linking a winner."});
+ }
+ }
  if(order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
  const already=await existingCombined(order);
  if(already){return reply({ok:true,combine_required:true,group:already,choice:null});}
