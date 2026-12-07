@@ -221,6 +221,44 @@ Deno.serve(async(req:Request)=>{
   }
   return {group:null,complete:false};
  }
+ // Discover same-buyer orders independently of the recommendation API.
+ // Only group matching auto-combine IDs; otherwise offer candidates for explicit review.
+ async function buyerCombination(orderId:string){
+  const base=await orderDetail(orderId);
+  if(!base||!validId(base.buyer_user_id))return null;
+  const ids=new Set<string>([orderId]);let cursor="",seen=new Set<string>();
+  for(let page=0;page<20;page++){
+   const q:Record<string,string>={page_size:"50"};if(cursor)q.page_token=cursor;
+   const d=await combineCall("/order/202309/orders/search",q,{order_status:"AWAITING_SHIPMENT",buyer_user_id:base.buyer_user_id});
+   for(const row of d?.orders||[])if(validId(row.id))ids.add(row.id);
+   cursor=d?.next_page_token||"";if(!cursor)break;if(seen.has(cursor)||page===19)throw Error("Buyer order search incomplete");seen.add(cursor);
+  }
+  const all=[...ids];if(all.length>200)throw Error("Too many buyer orders to combine safely");
+  const candidates=[];
+  const groupId=String(base.auto_combine_order_id||"");
+  for(let i=0;i<all.length;i+=10){
+   const batch=await Promise.all(all.slice(i,i+10).map(id=>id===orderId?Promise.resolve(base):orderDetail(id)));
+   for(const x of batch){
+    if(!x||!validId(x.id)||x.status!=="AWAITING_SHIPMENT"||x.shipping_type!=="TIKTOK"||x.buyer_user_id!==base.buyer_user_id)continue;
+    if(x.id!==orderId&&(!base.warehouse_id||x.warehouse_id!==base.warehouse_id))continue;
+    if(groupId&&groupId!=="0"&&String(x.auto_combine_order_id||"")!==groupId)continue;
+    if(base.delivery_option_id&&x.delivery_option_id!==base.delivery_option_id)continue;
+    candidates.push(x.id);
+   }
+  }
+  if(candidates.length<2||!candidates.includes(orderId))return null;
+  const ids2=[...new Set<string>(candidates)].sort();
+  // TikTok validates destination, service and package eligibility when creating.
+  // Do not assert unmasked addresses match, or purchase without explicit confirmation.
+  return {id:orderId,order_ids:ids2,manual:true};
+ }
+ async function resolvedCombination(orderId:string,exactId?:string){
+  const result=await findCombineGroup(orderId,exactId);
+  if(result.group)return result;
+  try{const group=await buyerCombination(orderId);if(group&&(!exactId||group.id===exactId))return {group,complete:true};}
+  catch(e){console.warn("Buyer combination lookup failed",e instanceof Error?e.message.slice(0,160):"unknown");}
+  return result;
+ }
  if(input.action==="combine_options"||input.action==="combine_confirm"){
   stage="Combined shipping eligibility";
   if(!validId(input.order_id))return reply({error:"Invalid order ID"},400);
@@ -229,15 +267,15 @@ Deno.serve(async(req:Request)=>{
   if(input.winner_id){const w=await readWinner(input.winner_id);if(!w||w.tracking||!(await matchesWinner(w,order)))return reply({error:"Winner and order do not match"},409);}
   if(input.action==="combine_options"){
    try{
-    const {group,complete}=await findCombineGroup(input.order_id);
+    const {group,complete}=await resolvedCombination(input.order_id);
     if(!group)return reply({ok:true,group:null,complete});
     const ids=[...new Set<string>(group.order_ids)];
-    return reply({ok:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},complete:true,choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
+    return reply({ok:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,manual:group.manual===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},complete:true,choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
    }catch{return reply({ok:true,group:null,complete:false,warning:"TikTok eligibility lookup unavailable. Check Seller Center before combining."});}
   }
   const choice=await unseal(input.choice);
   if(!choice||choice.kind!=="combine"||choice.shop!==shop||choice.order_id!==input.order_id||choice.winner_id!==(input.winner_id||null)||input.confirm!==true||!validId(choice.id)||!Array.isArray(choice.order_ids)||choice.order_ids.length<2||!choice.order_ids.every(validId))return reply({error:"Refresh the combination choice and confirm again"},400);
-  const {group}=await findCombineGroup(input.order_id,choice.id);
+  const {group}=await resolvedCombination(input.order_id,choice.id);
   const sameIds=(a:any[],b:any[])=>JSON.stringify([...new Set(a)].sort())===JSON.stringify([...new Set(b)].sort());
   if(!group||!sameIds(group.order_ids,choice.order_ids))return reply({error:"Eligible orders changed. Refresh the combination choice."},409);
   if(group.existing)return reply({error:"Orders are already combined into package "+group.id+". Retrieve its label or finish purchasing in Seller Center; do not create another package."},409);
@@ -341,10 +379,10 @@ Deno.serve(async(req:Request)=>{
  if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
  if(input.action==="rates"&&String(result.code)==="21001001"){
   try{
-   const {group}=await findCombineGroup(input.order_id);
+   const {group}=await resolvedCombination(input.order_id);
    if(group){
     const ids=[...new Set<string>(group.order_ids)];
-    return reply({ok:true,combine_required:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
+    return reply({ok:true,combine_required:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,manual:group.manual===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
    }
   }catch(e){console.warn("Targeted combined shipping lookup failed",e instanceof Error?e.message.slice(0,160):"unknown");}
  }
