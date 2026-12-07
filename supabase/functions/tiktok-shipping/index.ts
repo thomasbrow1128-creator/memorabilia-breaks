@@ -185,6 +185,8 @@ Deno.serve(async(req:Request)=>{
  let path="/order/202309/orders/search",method="POST";
  let payload:Record<string,unknown>={order_status:"AWAITING_SHIPMENT"};
  let purchaseOrder="";
+ let rateLegacyIds:any[]=[];
+ let rateHasBundle=false;
  if(input.action==="purchase"){
  if(env("SHIPPING_PURCHASE_ENABLED")==="false")return reply({error:"Label purchasing is paused"},503);
  const quote=await unseal(input.quote);
@@ -217,10 +219,19 @@ Deno.serve(async(req:Request)=>{
  }
  }
  if(order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
- const lineIds=Array.isArray(order.line_items)?[...new Set(order.line_items.map((i:any)=>i.id).filter(validId))]:[];
+ const activeLines=(Array.isArray(order.line_items)?order.line_items:[]).filter((i:any)=>validId(i.id)&&!["CANCELLED","CANCELED","AWAITING_COLLECTION","IN_TRANSIT","DELIVERED","COMPLETED"].includes(i.display_status));
+ if(!activeLines.length)return reply({error:"TikTok returned no shippable order lines for this order"},409);
+ const lineIds=[...new Set(activeLines.map((i:any)=>i.id))];
+ const modernLines=activeLines.flatMap((i:any)=>Array.isArray(i.sub_item_info)&&i.sub_item_info.length?i.sub_item_info.filter((x:any)=>validId(x.id)&&!["CANCELLED","CANCELED","AWAITING_COLLECTION","IN_TRANSIT","DELIVERED","COMPLETED"].includes(x.display_status)).map((x:any)=>({order_line_id:i.id,sub_item_id:x.id})):[{order_line_id:i.id}]);
+ if(!modernLines.length)return reply({error:"TikTok returned no shippable bundle items"},409);
+ const tag=String(order.split_or_combine_tag||"").toUpperCase();
+ console.info("Rate order profile",JSON.stringify({tag,line_count:lineIds.length,sub_item_count:modernLines.filter((x:any)=>x.sub_item_id).length,package_count:Array.isArray(order.packages)?order.packages.length:0,warehouse_present:validId(order.warehouse_id),line_statuses:[...new Set(activeLines.map((i:any)=>i.display_status||"UNKNOWN"))]}));
+ if(["COMBINE","COMBINED"].includes(tag))return reply({error:"TikTok has already combined this order into a package. For a separate winner label, open Seller Center > Orders > Manage orders > Package shipments and undo the combination before requesting rates. No label was purchased.",code:"ALREADY_COMBINED"},409);
+ if(["SPLIT"].includes(tag)||new Set(activeLines.map((i:any)=>i.package_id).filter(validId)).size>1)return reply({error:"TikTok has split this order into multiple packages. Select the exact package in Seller Center before purchasing a label.",code:"ALREADY_SPLIT"},409);
  if(validId(order.warehouse_id))payload.warehouse_id=order.warehouse_id;
- if(lineIds.length)payload.order_line_item_ids=lineIds;
- 
+ payload.order_line_list=modernLines;
+ rateLegacyIds=lineIds;
+ rateHasBundle=modernLines.some((x:any)=>x.sub_item_id);
  }else if(input.action==="label"){
  if(!validId(input.package_id))return reply({error:"Invalid package ID"},400);
  path="/fulfillment/202309/packages/"+input.package_id+"/shipping_documents";method="GET";
@@ -236,16 +247,20 @@ Deno.serve(async(req:Request)=>{
  let r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
  let result=await r.json();
- // Retry only non-mutating whole-order rate queries with optional line IDs omitted.
- if(input.action==="rates"&&String(result.code)==="21001001"&&Array.isArray(payload.order_line_item_ids)){
-  console.warn("Rate parameters rejected; retrying whole-order quote",String(result.request_id||""));
-  delete payload.order_line_item_ids;
-  body=JSON.stringify(payload);delete q.sign;q.timestamp=String(Math.floor(Date.now()/1000));q.sign=await signed(path,q,body,secret);
-  r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body});
-  result=await r.json();
+ // Only retry documented read-only quote variants, never a label purchase.
+ if(input.action==="rates"&&String(result.code)==="21001001"){
+  const modern={...payload};const legacy={...payload};delete legacy.order_line_list;legacy.order_line_item_ids=rateLegacyIds;
+  const implicitWarehouse={...modern};delete implicitWarehouse.warehouse_id;
+  const variants=rateHasBundle?[implicitWarehouse]:[legacy,{...legacy,warehouse_id:undefined}];
+  for(const candidate of variants){
+   if(JSON.stringify(candidate)===JSON.stringify(payload))continue;
+   console.warn("Rate variant rejected",String(result.code),String(result.request_id||""),JSON.stringify({format:Array.isArray(payload.order_line_list)?"order_line_list":"order_line_item_ids",warehouse:!!payload.warehouse_id}));
+   payload=candidate;body=JSON.stringify(payload);delete q.sign;q.timestamp=String(Math.floor(Date.now()/1000));q.sign=await signed(path,q,body,secret);
+   r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body});
+   result=await r.json();
+   if(String(result.code)!=="21001001")break;
+  }
  }
-
-
  if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
  if(!r.ok||String(result.code)!=="0"){
  const detail=typeof result.message==="string"?result.message.slice(0,300):"";
