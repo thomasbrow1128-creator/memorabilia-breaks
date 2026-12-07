@@ -775,8 +775,17 @@ function initWinners() {
   let worker=null;
   async function getWorker(){
    if(worker)return worker;
-   const mod=await import("https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js");
-   worker=await mod.createWorker("eng",1,{workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js",corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0",langPath:"https://tessdata.projectnaptha.com/4.0.0",logger:m=>{if(m.status==="recognizing text"){$("winnerLabelStatus").textContent="Recognizing scanned text… "+Math.round(m.progress*100)+"%";}}});
+   if(typeof window.Tesseract?.createWorker!=="function"){
+    await new Promise((resolve,reject)=>{
+     const script=document.createElement("script");
+     script.src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+     script.async=true;
+     script.onload=()=>typeof window.Tesseract?.createWorker==="function"?resolve():reject(new Error("OCR library loaded without its browser API."));
+     script.onerror=()=>{script.remove();reject(new Error("Could not download OCR library. Check your internet connection or content blocker."));};
+     document.head.appendChild(script);
+    });
+   }
+   worker=await window.Tesseract.createWorker("eng",1,{workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js",corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0",langPath:"https://tessdata.projectnaptha.com/4.0.0",logger:m=>{if(m.status==="recognizing text"){$("winnerLabelStatus").textContent="Recognizing scanned text… "+Math.round(m.progress*100)+"%";}}});
    return worker;
   }
   try{if(doc.numPages>300)throw Error("Please split PDFs larger than 300 pages.");const result=[];
