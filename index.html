@@ -193,6 +193,17 @@
     </div>
   </div>
 
+  <div class="panel" id="winnerLabelImportPanel">
+    <h2>Import shipping labels (PDF)</h2>
+    <p>Choose a TikTok label and packing-slip PDF. Exact username matches fill the most recent empty tracking slot automatically. Similar names and uncertain page pairs require confirmation.</p>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <input id="winnerLabelPdf" type="file" accept="application/pdf,.pdf" aria-label="Shipping labels PDF">
+      <button id="winnerLabelImport" type="button" class="ghost">Scan PDF &amp; update tracking</button>
+    </div>
+    <p id="winnerLabelStatus" role="status" aria-live="polite">PDFs are read in your browser. Existing tracking is never replaced.</p>
+    <div id="winnerLabelReview"></div>
+  </div>
+
   <div class="panel">
     <h2>Items won</h2>
     <div id="winners"></div>
@@ -261,7 +272,7 @@
 <script src="teams.js?v=28"></script>
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
-<script src="winners.js?v=shipping-16"></script>
+<script src="winners.js?v=pdf-import-1"></script>
 <script src="app.js?v=credit-ledger-5"></script>
 
 <script>
