@@ -179,134 +179,7 @@ Deno.serve(async(req:Request)=>{
  if(!known&&!(Array.isArray(o.packages)&&o.packages.some((p:any)=>String(p.id)===input.package_id)))return reply({error:"Package is not verified for this order"},409);
  return reply(await labelForWinner(w,input.order_id,input.package_id));
  }
- // Discover only TikTok-confirmed groups that contain this exact order.
- async function combineCall(path:string,query:Record<string,string>,payload?:unknown){
-  const q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000)),...query};
-  const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,secret);
-  const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw});
-  const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok combination request rejected ("+String(d.code)+")");
-  return d.data;
- }
- // Existing packages are authoritative, even if the combinable search is empty.
- async function existingCombined(order:any){
-  const packages=Array.isArray(order?.packages)?order.packages:[];
-  for(const pkg of packages){
-   if(!validId(pkg.id))continue;
-   try{
-    const d=await combineCall("/fulfillment/202309/packages/"+pkg.id,{});
-    const ids=Array.isArray(d?.orders)?[...new Set<string>(d.orders.map((x:any)=>String(x.id||x.order_id||"")).filter(validId))]:[];
-    if(ids.length>1&&ids.includes(String(order.id))&&d.package_sub_status!=="CANCELLED"&&d.package_status!=="CANCELLED")return {id:pkg.id,order_ids:ids,existing:true,tracking_number:typeof d.tracking_number==="string"?d.tracking_number:"",package_sub_status:d.package_sub_status||"",package_status:d.package_status||""};
-   }catch(e){console.warn("Package detail lookup unavailable",e instanceof Error?e.message.slice(0,120):"unknown");}
-  }
-  return null;
- }
- async function findCombineGroup(orderId:string,exactId?:string){
-  const order=await orderDetail(orderId);
-  const existing=await existingCombined(order);
-  if(existing&&(!exactId||existing.id===exactId))return {group:existing,complete:true};
-  // Targeted array query first; unfiltered scan as fallback for empty or unusual responses.
-  for(const targeted of [true,false]){
-   let cursor="",seen=new Set<string>();
-   for(let page=0;page<20;page++){
-    const q:Record<string,string>={page_size:"50"};if(targeted)q.order_id_list=JSON.stringify([orderId]);if(cursor)q.page_token=cursor;
-    let d:any;
-    try{d=await combineCall("/fulfillment/202309/combinable_packages/search",q);}
-    catch(e){console.warn("Combination search rejected",targeted?"targeted":"all",e instanceof Error?e.message.slice(0,120):"unknown");break;}
-    const rows=Array.isArray(d?.combinable_packages)?d.combinable_packages:[];
-    if(!Array.isArray(d?.combinable_packages))console.info("Combination response shape",targeted?"targeted":"all",Object.keys(d||{}).join(","));
-    const g=rows.find((g:any)=>validId(g.id)&&(!exactId||g.id===exactId)&&Array.isArray(g.order_ids)&&g.order_ids.length>1&&g.order_ids.every(validId)&&g.order_ids.includes(orderId));
-    if(g)return {group:g,complete:true};
-    cursor=d?.next_page_token||"";if(!cursor){if(!targeted&&Array.isArray(d?.combinable_packages))return {group:null,complete:true};break;}if(seen.has(cursor))break;seen.add(cursor);
-   }
-  }
-  return {group:null,complete:false};
- }
- // Discover same-buyer orders independently of the recommendation API.
- // Only group matching auto-combine IDs; otherwise offer candidates for explicit review.
- async function buyerCombination(orderId:string){
-  const base=await orderDetail(orderId);
-  if(!base||!validId(base.buyer_user_id))return null;
-  const ids=new Set<string>([orderId]);let cursor="",seen=new Set<string>();
-  for(let page=0;page<20;page++){
-   const q:Record<string,string>={page_size:"50"};if(cursor)q.page_token=cursor;
-   const d=await combineCall("/order/202309/orders/search",q,{order_status:"AWAITING_SHIPMENT",buyer_user_id:base.buyer_user_id});
-   for(const row of d?.orders||[])if(validId(row.id))ids.add(row.id);
-   cursor=d?.next_page_token||"";if(!cursor)break;if(seen.has(cursor)||page===19)throw Error("Buyer order search incomplete");seen.add(cursor);
-  }
-  const all=[...ids];if(all.length>200)throw Error("Too many buyer orders to combine safely");
-  const candidates=[];
-  const groupId=String(base.auto_combine_order_id||"");
-  for(let i=0;i<all.length;i+=10){
-   const batch=await Promise.all(all.slice(i,i+10).map(id=>id===orderId?Promise.resolve(base):orderDetail(id)));
-   for(const x of batch){
-    if(!x||!validId(x.id)||x.status!=="AWAITING_SHIPMENT"||x.shipping_type!=="TIKTOK"||x.buyer_user_id!==base.buyer_user_id)continue;
-    if(x.id!==orderId&&(!base.warehouse_id||x.warehouse_id!==base.warehouse_id))continue;
-    if(groupId&&groupId!=="0"&&String(x.auto_combine_order_id||"")!==groupId)continue;
-    if(base.delivery_option_id&&x.delivery_option_id!==base.delivery_option_id)continue;
-    candidates.push(x.id);
-   }
-  }
-  if(candidates.length<2||!candidates.includes(orderId))return null;
-  const ids2=[...new Set<string>(candidates)].sort();
-  // TikTok validates destination, service and package eligibility when creating.
-  // Do not assert unmasked addresses match, or purchase without explicit confirmation.
-  return {id:orderId,order_ids:ids2,manual:true};
- }
- async function resolvedCombination(orderId:string,exactId?:string){
-  const result=await findCombineGroup(orderId,exactId);
-  if(result.group)return result;
-  try{const group=await buyerCombination(orderId);if(group&&(!exactId||group.id===exactId))return {group,complete:true};}
-  catch(e){console.warn("Buyer combination lookup failed",e instanceof Error?e.message.slice(0,160):"unknown");}
-  return result;
- }
- if(input.action==="combine_options"||input.action==="combine_confirm"){
-  stage="Combined shipping eligibility";
-  if(!validId(input.order_id))return reply({error:"Invalid order ID"},400);
-  const order=await orderDetail(input.order_id);
-  if(!order||order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
-  if(input.winner_id){const w=await readWinner(input.winner_id);if(!w||w.tracking||!(await matchesWinner(w,order)))return reply({error:"Winner and order do not match"},409);}
-  if(input.action==="combine_options"){
-   try{
-    const {group,complete}=await resolvedCombination(input.order_id);
-    if(!group)return reply({ok:true,group:null,complete});
-    const ids=[...new Set<string>(group.order_ids)];
-    return reply({ok:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,manual:group.manual===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},complete:true,choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
-   }catch{return reply({ok:true,group:null,complete:false,warning:"TikTok eligibility lookup unavailable. Check Seller Center before combining."});}
-  }
-  const choice=await unseal(input.choice);
-  if(!choice||choice.kind!=="combine"||choice.shop!==shop||choice.order_id!==input.order_id||choice.winner_id!==(input.winner_id||null)||input.confirm!==true||!validId(choice.id)||!Array.isArray(choice.order_ids)||choice.order_ids.length<2||!choice.order_ids.every(validId))return reply({error:"Refresh the combination choice and confirm again"},400);
-  const {group}=await resolvedCombination(input.order_id,choice.id);
-  const sameIds=(a:any[],b:any[])=>JSON.stringify([...new Set(a)].sort())===JSON.stringify([...new Set(b)].sort());
-  if(!group||!sameIds(group.order_ids,choice.order_ids))return reply({error:"Eligible orders changed. Refresh the combination choice."},409);
-  if(group.existing)return reply({error:"Orders are already combined into package "+group.id+". Retrieve its label or finish purchasing in Seller Center; do not create another package."},409);
-  const history=await fetch(url+"/rest/v1/shipping_purchase_history?"+new URLSearchParams({order_id:"in.("+choice.order_ids.join(",")+")",select:"order_id,status"}),{headers:dbHeaders});
-  if(!history.ok||(await history.json()).length)return reply({error:"One or more orders have a prior label purchase attempt. Reconcile in Seller Center first."},409);
-  if(env("SHIPPING_PURCHASE_ENABLED")==="false")return reply({error:"Label purchasing is paused"},503);
-  const vals=[input.length,input.width,input.height,input.weight];
-  if(vals.some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0.01||v>999999))return reply({error:"Enter valid packed dimensions and weight"},400);
-  if(input.confirm_purchase!==true)return reply({error:"Confirm purchase at TikTok's default combined shipping rate before continuing"},400);
-  const ids=[...new Set<string>(choice.order_ids)];
-  if(ids.length<2||ids.length>200)return reply({error:"Invalid combination size"},400);
-  const w=input.winner_id?await readWinner(input.winner_id):null;
-  if(input.winner_id&&(!w||w.tracking||!(await matchesWinner(w,order))))return reply({error:"Winner changed; refresh before purchasing"},409);
-  // Atomic multi-row insert reserves every order or none; prevents overlapping purchases.
-  const lock=await fetch(url+"/rest/v1/shipping_purchase_history",{method:"POST",headers:dbHeaders,body:JSON.stringify(ids.map(order_id=>({order_id,service_id:"default_combined",status:"pending"})))});
-  if(!lock.ok)return reply({error:"A purchase is already recorded for one of these orders. Check Seller Center before proceeding."},409);
-  stage="Combined label purchase";
-  const path="/fulfillment/202512/packages";
-  const payload:Record<string,unknown>={ship_type:"3",order_list_ids:ids,dimension:{length:input.length.toFixed(2),width:input.width.toFixed(2),height:input.height.toFixed(2),unit:"INCH"},weight:{value:input.weight.toFixed(2),unit:"POUND"}};
-  const q:Record<string,string>={app_key:app,shop_cipher:shop,timestamp:String(Math.floor(Date.now()/1000))};
-  const raw=JSON.stringify(payload);q.sign=await signed(path,q,raw,secret);
-  const response=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:raw});
-  const result=await response.json();
-  const pkg=result.data?.package_id;
-  const success=response.ok&&String(result.code)==="0"&&validId(pkg);
-  const save=await fetch(url+"/rest/v1/shipping_purchase_history?"+new URLSearchParams({order_id:"in.("+ids.join(",")+")",status:"eq.pending"}),{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:success?pkg:null,request_id:result.request_id||null})});
-  if(!success||!save.ok)return reply({error:"Combined label purchase requires review in Seller Center. Do not retry. "+String(result.message||"Package confirmation unavailable").slice(0,250),code:result.code,request_id:result.request_id},502);
-  try{return reply({...await labelForWinner(w,input.order_id,pkg,!w),package_id:pkg,order_ids:ids});}
-  catch{return reply({ok:true,package_id:pkg,order_ids:ids,tracking_saved:false,warning:"Combined label created. Retrieve existing label to sync tracking; do not repurchase."});}
-
- }
+ if(["combine_options","combine_confirm","eligible"].includes(input.action))return reply({error:"Combined shipping temporarily disabled. Use one order per label."},409);
  let winner:any=null;
 
  let path="/order/202309/orders/search",method="POST";
@@ -344,10 +217,7 @@ Deno.serve(async(req:Request)=>{
  }
  }
  if(order.status!=="AWAITING_SHIPMENT"||order.shipping_type!=="TIKTOK")return reply({error:"Order is not awaiting TikTok shipment"},409);
- const already=await existingCombined(order);
- if(already){return reply({ok:true,combine_required:true,group:already,choice:null});}
  const lineIds=Array.isArray(order.line_items)?[...new Set(order.line_items.map((i:any)=>i.id).filter(validId))]:[];
- if(validId(order.warehouse_id))payload.warehouse_id=order.warehouse_id;
  if(lineIds.length)payload.order_line_item_ids=lineIds;
  
  }else if(input.action==="label"){
@@ -365,27 +235,7 @@ Deno.serve(async(req:Request)=>{
  let r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:method==="POST"?body:undefined});
  stage="TikTok shipping API response";
  let result=await r.json();
- // Rate lookup only: all lines of a single order are being shipped.
- // TikTok permits omitting optional line IDs to quote the entire order.
- // Never retry a purchase or other mutating operation automatically.
- if(input.action==="rates"&&String(result.code)==="21001001"&&Array.isArray(payload.order_line_item_ids)){
-  console.warn("Rate parameters rejected; retrying whole-order quote without optional line IDs",String(result.request_id||""));
-  delete payload.order_line_item_ids;
-  body=JSON.stringify(payload);delete q.sign;q.timestamp=String(Math.floor(Date.now()/1000));q.sign=await signed(path,q,body,secret);
-  r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method,headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body});
-  result=await r.json();
- }
-
  if(input.action==="purchase"){const success=r.ok&&String(result.code)==="0";const pkg=result.data?.package_id;const updated=await fetch(url+"/rest/v1/shipping_purchase_history?order_id=eq."+purchaseOrder,{method:"PATCH",headers:dbHeaders,body:JSON.stringify({status:success?"created":"review_required",package_id:pkg||null,request_id:result.request_id||null})});if(!updated.ok)return reply({error:"Purchase outcome requires reconciliation in Seller Center; do not retry"},502);if(success){if(validId(pkg)){try{return reply({...await labelForWinner(winner,purchaseOrder,pkg,!winner),order_id:purchaseOrder});}catch{return reply({ok:true,package_id:pkg,tracking_saved:false,warning:"Label created; automatic tracking lookup failed. Retrieve this label again, do not repurchase."});}}return reply({ok:true,package_id:pkg,request_id:result.request_id,warning:winner?"Package ID unavailable; reconcile in Seller Center before retrying.":undefined});}}
- if(input.action==="rates"&&String(result.code)==="21001001"){
-  try{
-   const {group}=await resolvedCombination(input.order_id);
-   if(group){
-    const ids=[...new Set<string>(group.order_ids)];
-    return reply({ok:true,combine_required:true,group:{id:group.id,order_ids:ids,existing:group.existing===true,manual:group.manual===true,tracking_number:group.tracking_number||"",package_sub_status:group.package_sub_status||"",package_status:group.package_status||""},choice:await seal({kind:"combine",shop,order_id:input.order_id,winner_id:input.winner_id||null,id:group.id,order_ids:ids,exp:Date.now()+300000})});
-   }
-  }catch(e){console.warn("Targeted combined shipping lookup failed",e instanceof Error?e.message.slice(0,160):"unknown");}
- }
  if(!r.ok||String(result.code)!=="0"){
  const detail=typeof result.message==="string"?result.message.slice(0,300):"";
  console.warn("TikTok shipping rejected",input.action,String(result.code),String(result.request_id||""));
