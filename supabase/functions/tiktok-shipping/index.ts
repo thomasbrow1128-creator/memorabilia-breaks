@@ -222,34 +222,40 @@ Deno.serve(async(req:Request)=>{
  }
  // Discover same-buyer orders independently of the recommendation API.
  // Only group matching auto-combine IDs; otherwise offer candidates for explicit review.
+ const buyerIdentity=(o:any)=>{const v=o?.user_id||o?.buyer_user_id;return typeof v==="string"&&v.trim()&&v.length<=256?v.trim():"";};
+ const combinationIdentity=(o:any)=>{const v=String(o?.auto_combine_group_id||o?.auto_combine_order_id||"").trim();return ["","0","N/A","NA","NULL","NONE"].includes(v.toUpperCase())?"":v;};
  async function buyerCombination(orderId:string){
   const base=await orderDetail(orderId);
-  if(!base||!validId(base.buyer_user_id))return null;
-  const ids=new Set<string>([orderId]);let cursor="",seen=new Set<string>();
+  const buyer=buyerIdentity(base),groupId=combinationIdentity(base);
+  const marked=["COMBINE","COMBINED"].includes(String(base?.split_or_combine_tag||"").toUpperCase());
+  console.info("Combined discovery base",JSON.stringify({buyer_present:!!buyer,group_present:!!groupId,marked}));
+  if(!base||!buyer||!base.warehouse_id)return null;
+  const ids=new Set<string>([orderId]);const listRows=new Map<string,any>();let cursor="",seen=new Set<string>();
   for(let page=0;page<20;page++){
    const q:Record<string,string>={page_size:"50"};if(cursor)q.page_token=cursor;
-   const d=await combineCall("/order/202309/orders/search",q,{order_status:"AWAITING_SHIPMENT",buyer_user_id:base.buyer_user_id});
-   for(const row of d?.orders||[])if(validId(row.id))ids.add(row.id);
+   const d=await combineCall("/order/202309/orders/search",q,{order_status:"AWAITING_SHIPMENT",buyer_user_id:buyer});
+   if(!Array.isArray(d?.orders)&&Number(d?.total_count)!==0)throw Error("Buyer order list missing");
+   for(const row of d?.orders||[])if(validId(row.id)){ids.add(row.id);listRows.set(row.id,row);}
    cursor=d?.next_page_token||"";if(!cursor)break;if(seen.has(cursor)||page===19)throw Error("Buyer order search incomplete");seen.add(cursor);
   }
   const all=[...ids];if(all.length>200)throw Error("Too many buyer orders to combine safely");
-  const candidates=[];
-  const groupId=String(base.auto_combine_group_id||base.auto_combine_order_id||"");
+  const candidates:string[]=[];let missing=0;
+  const actualGroup=groupId||combinationIdentity(listRows.get(orderId));
   for(let i=0;i<all.length;i+=10){
    const batch=await Promise.all(all.slice(i,i+10).map(id=>id===orderId?Promise.resolve(base):orderDetail(id)));
    for(const x of batch){
-    if(!x||!validId(x.id)||x.status!=="AWAITING_SHIPMENT"||x.shipping_type!=="TIKTOK"||x.buyer_user_id!==base.buyer_user_id)continue;
-    if(x.id!==orderId&&(!base.warehouse_id||x.warehouse_id!==base.warehouse_id))continue;
-    if(groupId&&groupId!=="0"&&String(x.auto_combine_group_id||x.auto_combine_order_id||"")!==groupId)continue;
-    if(base.delivery_option_id&&x.delivery_option_id!==base.delivery_option_id)continue;
+    if(!x){missing++;continue;}
+    if(!validId(x.id)||x.status!=="AWAITING_SHIPMENT"||x.shipping_type!=="TIKTOK"||buyerIdentity(x)!==buyer||x.warehouse_id!==base.warehouse_id||x.delivery_option_id!==base.delivery_option_id)continue;
+    const candidateGroup=combinationIdentity(x)||combinationIdentity(listRows.get(x.id));
+    if(actualGroup&&candidateGroup!==actualGroup)continue;
+    if(marked&&!actualGroup){if(!["COMBINE","COMBINED"].includes(String(x.split_or_combine_tag||"").toUpperCase()))continue;}
     candidates.push(x.id);
    }
   }
-  if(candidates.length<2||!candidates.includes(orderId))return null;
-  const ids2=[...new Set<string>(candidates)].sort();
-  // TikTok validates destination, service and package eligibility when creating.
-  // Do not assert unmasked addresses match, or purchase without explicit confirmation.
-  return {id:orderId,order_ids:ids2,manual:true};
+  console.info("Combined discovery result",JSON.stringify({buyer_orders:all.length,matching_orders:candidates.length,group_present:!!actualGroup,missing_details:missing}));
+  if(missing||candidates.length<2||!candidates.includes(orderId))return null;
+  if(marked&&!actualGroup)return null;
+  return {id:orderId,order_ids:[...new Set<string>(candidates)].sort(),manual:!actualGroup};
  }
  async function resolvedCombination(orderId:string,exactId?:string){
   const result=await findCombineGroup(orderId,exactId);
@@ -288,7 +294,7 @@ Deno.serve(async(req:Request)=>{
   if(ids.length<2||ids.length>200)return reply({error:"Invalid combination size"},400);
   const w=input.winner_id?await readWinner(input.winner_id):null;
   const verifiedOrders=await Promise.all(ids.map(id=>orderDetail(id)));
-  if(!order.buyer_user_id||!order.warehouse_id||verifiedOrders.some(o=>!o||o.buyer_user_id!==order.buyer_user_id||o.warehouse_id!==order.warehouse_id||o.shipping_type!=="TIKTOK"||o.status!=="AWAITING_SHIPMENT"||o.delivery_option_id!==order.delivery_option_id))return reply({error:"Combined orders must have the same buyer, warehouse and delivery option and await shipment."},409);
+  if(!buyerIdentity(order)||!order.warehouse_id||verifiedOrders.some(o=>!o||buyerIdentity(o)!==buyerIdentity(order)||o.warehouse_id!==order.warehouse_id||o.shipping_type!=="TIKTOK"||o.status!=="AWAITING_SHIPMENT"||o.delivery_option_id!==order.delivery_option_id))return reply({error:"Combined orders must have the same buyer, warehouse and delivery option and await shipment."},409);
   if(input.winner_id&&(!w||w.tracking||!(await matchesWinner(w,order))))return reply({error:"Winner changed; refresh before purchasing"},409);
   // Atomic multi-row insert reserves every order or none; prevents overlapping purchases.
   const lock=await fetch(url+"/rest/v1/shipping_purchase_history",{method:"POST",headers:dbHeaders,body:JSON.stringify(ids.map(order_id=>({order_id,service_id:"default_combined",status:"pending"})))});
@@ -411,7 +417,7 @@ Deno.serve(async(req:Request)=>{
  const norm=(v:unknown)=>typeof v==="string"?v.trim().replace(/^@/,"").toLowerCase():"";
  const names=new Map<string,Set<string>>();
  if(ids.length){try{const er=await fetch(url+"/rest/v1/entries?"+new URLSearchParams({select:"order_id,username",order_id:"in.("+ids.join(",")+")"}),{headers:dbHeaders});if(er.ok)for(const e of await er.json()){if(!names.has(e.order_id))names.set(e.order_id,new Set());if(norm(e.username))names.get(e.order_id)!.add(norm(e.username));}}catch{console.warn("Shipping board lookup unavailable");}}
- const mapped=rows.map((o:any)=>{const d=detail.get(String(o.id))||{};const username=norm(d.buyer_username||d.buyer_nickname||o.buyer_username||o.buyer_nickname);const boardNames=[...(names.get(String(o.id))||[])];return {id:o.id,status:o.status,buyer_user_id:d.buyer_user_id||o.buyer_user_id,username,board_names:boardNames,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id})),wins:[] as any[]};});
+ const mapped=rows.map((o:any)=>{const d=detail.get(String(o.id))||{};const username=norm(d.buyer_username||d.buyer_nickname||o.buyer_username||o.buyer_nickname);const boardNames=[...(names.get(String(o.id))||[])];return {id:o.id,status:o.status,buyer_user_id:buyerIdentity(d)||buyerIdentity(o),username,board_names:boardNames,shipping_type:o.shipping_type,line_items:(o.line_items||[]).map((i:any)=>({product_name:i.product_name,sku_name:i.sku_name,id:i.id})),packages:(o.packages||[]).map((p:any)=>({id:p.id})),wins:[] as any[]};});
  let winners:any[]=[];try{const wr=await fetch(url+"/rest/v1/wins?select=id,username,item,team,won_at,tracking&order=won_at.desc&limit=1000",{headers:dbHeaders});if(wr.ok)winners=await wr.json();}catch{console.warn("Shipping winners lookup unavailable");}
  for(const o of mapped){const name=o.username||(o.board_names.length===1?o.board_names[0]:"");o.wins=name?winners.filter(w=>norm(w.username)===name&&!w.tracking).map(w=>({id:w.id,item:w.item,team:w.team,won_at:w.won_at})):[];}
  return reply({ok:true,orders:mapped,next_page_token:data.next_page_token||"",total_count:data.total_count,winners:winners.filter(w=>!w.tracking).map(w=>({id:w.id,username:w.username,item:w.item,team:w.team,won_at:w.won_at}))});
