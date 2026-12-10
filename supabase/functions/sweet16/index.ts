@@ -1,5 +1,6 @@
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SB_HEADERS = {apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"};
 const APP_KEY = Deno.env.get("TIKTOK_APP_KEY")!;
 const APP_SECRET = Deno.env.get("TIKTOK_APP_SECRET")!;
 const SHOP_CIPHER = Deno.env.get("PAIRS_SHOP_CIPHER")!;
@@ -324,8 +325,8 @@ async function tiktok(
 }
 
 
-async function resolveTeams(token: string): Promise<Record<string,string>> {
-  const product = await tiktok("/product/202309/products/" + PRODUCT_ID,token);
+async function resolveTeams(token: string, snapshot?:any): Promise<Record<string,string>> {
+  const product = snapshot ?? await tiktok("/product/202309/products/" + PRODUCT_ID,token);
   const skus = product?.skus;
   if (!Array.isArray(skus) || skus.length !== 32) throw new Error("Teams product must contain exactly 32 distinct team variants; no stock changed.");
   const map: Record<string,string> = {};
@@ -406,7 +407,7 @@ async function boardAction(b:any){
 }
 async function stockSnapshot(token:string){
  const product=await tiktok("/product/202309/products/"+PRODUCT_ID,token);
- const mapping=await resolveTeams(token);
+ const mapping=await resolveTeams(token,product);
  const inventory=Object.fromEntries(Object.entries(mapping).map(([team,id])=>[team,{id,...inventoryFromProduct(product,id)}]));
  return inventory;
 }
