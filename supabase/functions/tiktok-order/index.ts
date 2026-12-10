@@ -399,6 +399,20 @@ Deno.serve(async (req) => {
       continue;
     }
 
+    // Sweet 16 has independent state and must never fall through to Teams.
+    if (String(item?.product_id || "") === "1732952415246258294") {
+      const codes=["BUF","MIA","NE","NYJ","BAL","CIN","CLE","PIT","HOU","IND","JAX","TEN","DEN","KC","LV","LAC","DAL","NYG","PHI","WAS","CHI","DET","GB","MIN","ATL","CAR","NO","TB","ARI","LAR","SF","SEA"];
+      const v=norm(found.name);
+      const full=TEAM_INDEX[v]||(codes.includes(v.toUpperCase())?TEAMS[codes.indexOf(v.toUpperCase())]:v==="bucs"?"Tampa Bay Buccaneers":v==="jags"?"Jacksonville Jaguars":"");
+      const code=codes[TEAMS.indexOf(full)];
+      if(!code||!buyer||!["AWAITING_SHIPMENT","AWAITING_COLLECTION","PARTIALLY_SHIPPING"].includes(String(order.status||""))||["CANCELLED","CANCELED"].includes(String(item.display_status||""))){unmatched.push("Sweet 16: invalid team, buyer, or unpaid order");continue;}
+      const rr=await fetch(SB_URL+"/rest/v1/rpc/sweet16_shop_claim",{method:"POST",headers:SB_HEADERS,body:JSON.stringify({p_order_id:String(id),p_team:code,p_username:buyer,p_placed_at:new Date(placedMs).toISOString()})});
+      const dd=await rr.json();
+      if(rr.ok&&dd.ok&&!dd.duplicate)placed.push(buyer+" -> "+full+" (sweet16)");
+      else if(rr.ok&&dd.duplicate)skippedBoxes.push(full+" [Sweet 16 order already applied]");
+      else {console.warn("Sweet 16 claim rejected",String(dd.error||dd.message||rr.status));skippedBoxes.push(full+" [Sweet 16: "+String(dd.error||dd.message||rr.status)+"]");}
+      continue;
+    }
     const isDivisionProduct = String(item?.product_id || "") === "1732906729764262006";
     const divisionKey = String(found.name || "").toLowerCase().replace(/[^a-z]/g,"");
     const division = ["AFC East","AFC North","AFC South","AFC West","NFC East","NFC North","NFC South","NFC West"].find(name=>name.toLowerCase().replace(/[^a-z]/g,"")===divisionKey);
