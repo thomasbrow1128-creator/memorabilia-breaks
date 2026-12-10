@@ -29,7 +29,7 @@ function render(){
  const wrap=node("section","s16-wrap");root.append(wrap);
  const count=state?Object.keys(state.claims).length:0,results=state?.results||[],final=results.length===16;
  const bar=node("div","s16-top");bar.append(node("strong","","SWEET 16"),node("span","s16-count",count+" / 16 paid"),node("span","s16-phase",final?"32 / 32 assigned":count===16?"Ready to randomize":(16-count)+" paid spots left"));
- const start=button(final?"Replay reveal":"Start randomization",()=>{if(final){play();return;}if(confirm("Lock these 16 paid teams and randomly assign all 16 bonus teams? This draw cannot be rerolled."))mutate("draw",{confirm:true},true);});start.id="s16-start";start.disabled=busy||animating||count!==16;bar.append(start);bar.append(button("Reset Sweet 16",()=>{if(!busy&&!animating&&state&&confirm("Archive this Sweet 16 round and clear its board? Other boards will not change."))mutate("reset",{confirm:true});}));wrap.append(bar);
+ const start=button(final?"Replay reveal":"Start randomization",()=>{if(final){play();return;}if(confirm("Close all Sweet 16 inventory in TikTok Shop and randomly assign all 16 bonus teams? This draw cannot be rerolled."))mutate("draw",{confirm:true},true);});start.id="s16-start";start.disabled=busy||animating||count!==16;bar.append(start);bar.append(button("Reset Sweet 16",()=>{if(!busy&&!animating&&state&&confirm("Archive this Sweet 16 round, clear the board and restore all 32 Sweet 16 variants to 1? Other boards will not change."))mutate("reset",{confirm:true});}));wrap.append(bar);
  const progress=node("div","s16-progress");const fill=node("i");fill.style.width=(count/16*100)+"%";progress.append(fill);wrap.append(progress);
  const grid=node("div","s16-grid");grid.setAttribute("aria-label","32 NFL teams");wrap.append(grid);
  const bonuses=new Map(results.map(r=>[r.bonus,r]));
@@ -46,7 +46,7 @@ function render(){
    if(busy||animating)return;
    const dialog=node("dialog","s16-editor");const form=node("form");const title=node("h3","",t.city+" "+t.name);const field=node("input");field.value=paid||"";field.placeholder="Enter username";field.required=true;field.maxLength=100;field.autocomplete="off";field.setAttribute("aria-label","Username");
    const actions=node("div","s16-editor-actions");const save=node("button","s16-btn",paid?"Save":"Assign");save.type="submit";actions.append(save);
-   if(paid)actions.append(button("Remove",()=>{if(confirm("Remove this paid spot?")){dialog.close();mutate("remove",{team:c});}}));
+   if(paid)actions.append(button("Remove",()=>{if(confirm("Remove this paid spot and restore its TikTok stock to 1? Confirm it is available for resale.")){dialog.close();mutate("remove",{team:c,confirm_restock:true});}}));
    actions.append(button("Cancel",()=>dialog.close()));form.append(title,field,actions);dialog.append(form);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});form.onsubmit=e=>{e.preventDefault();const name=field.value.trim().replace(/^@+/,"");if(!name)return;dialog.close();mutate(paid?"rename":"claim",{team:c,username:name});};dialog.showModal();field.focus();field.select();
   };
  }else if(final){tile.title="Finalized assignment — replay or reset the round";}
@@ -90,7 +90,7 @@ async function play(){
 }
 window.sweet16Open=function(){if(!active())return;render();read(true);};
 window.sweet16Refresh=function(){if(active()&&!host().querySelector(".s16-wrap"))render();if(active())read();};
-window.sweet16Reset=function(){if(state&&!busy&&!animating&&confirm("Archive and reset this Sweet 16 round?"))mutate("reset",{confirm:true});};
+window.sweet16Reset=function(){if(state&&!busy&&!animating&&confirm("Archive and reset this Sweet 16 round and restore all 32 variants to quantity 1?"))mutate("reset",{confirm:true});};
 window.sweet16Csv=function(){if(!state)return;const rows=[["Username","Paid team","Bonus team"],...Object.entries(state.claims).map(([c,n])=>[n,byCode(c)?.name||c,byCode(state.results.find(r=>r.paid===c)?.bonus)?.name||""])];const safe=v=>'"'+String(v).replace(/"/g,'""')+'"';const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(safe).join(",")).join("\n")],{type:"text/csv"}));const a=node("a");a.href=url;a.download="sweet16-"+state.round_id+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 setInterval(()=>{if(active())read();},4000);
 })();
