@@ -411,12 +411,39 @@ async function stockSnapshot(token:string){
  const inventory=Object.fromEntries(Object.entries(mapping).map(([team,id])=>[team,{id,...inventoryFromProduct(product,id)}]));
  return inventory;
 }
+async function targetInventory(token:string,teams:string[]){
+ const product=await tiktok("/product/202309/products/"+PRODUCT_ID,token);
+ if(!Array.isArray(product?.skus))throw Error("Sweet 16 product variants missing");
+ const result:Record<string,{id:string,warehouseId:string,quantity:number}>={};
+ const ids=new Set<string>();
+ for(const team of teams){
+ const target=TEAM_TARGETS.find(t=>t.abbr===team);
+ if(!target)throw Error("Invalid Sweet 16 team: "+team);
+ const aliases=[target.full,target.nick,target.abbr,...(target.nick==="Buccaneers"?["bucs"]:[]),...(target.nick==="Jaguars"?["jags"]:[])].map(normalize);
+ const matches=product.skus.filter((sku:any)=>Array.isArray(sku.sales_attributes)&&sku.sales_attributes.some((attr:any)=>aliases.includes(normalize(String(attr.value_name||"")))));
+ if(matches.length!==1)throw Error("Sweet 16 SKU mapping for "+team+" matched "+matches.length+" variants; no inventory changed.");
+ const sku=matches[0],id=String(sku.id||"");
+ if(!/^\d{15,22}$/.test(id)||ids.has(id))throw Error("Invalid or duplicate Sweet 16 SKU for "+team);
+ ids.add(id);
+ if(!Array.isArray(sku.inventory)||sku.inventory.length!==1)throw Error("Sweet 16 "+team+" must have exactly one inventory warehouse");
+ const inv=sku.inventory[0],quantity=Number(inv.quantity);
+ if(!inv.warehouse_id||inv.quantity===null||inv.quantity===""||!Number.isSafeInteger(quantity)||quantity<0)throw Error("Invalid Sweet 16 inventory for "+team);
+ result[team]={id,warehouseId:String(inv.warehouse_id),quantity};
+ }
+ return result;
+}
 async function applyStock(token:string,desired:Record<string,number>){
- const inv=await stockSnapshot(token);
- const changes=Object.entries(desired).filter(([team,q])=>inv[team].quantity!==q).map(([team,q])=>({id:inv[team].id,inventory:[{warehouse_id:inv[team].warehouseId,quantity:q}]}));
+ const teams=Object.keys(desired);
+ if(!teams.length)return;
+ const inv=await targetInventory(token,teams);
+ const changes=teams.filter(team=>inv[team].quantity!==desired[team]).map(team=>({id:inv[team].id,inventory:[{warehouse_id:inv[team].warehouseId,quantity:desired[team]}]}));
  if(changes.length)await tiktok("/product/202309/products/"+PRODUCT_ID+"/inventory/update",token,{skus:changes});
- const verified=await stockSnapshot(token);
- if(Object.entries(desired).some(([team,q])=>verified[team].quantity!==q))throw Error("Sweet 16 inventory verification failed; check Seller Center before retrying.");
+ for(let attempt=0;attempt<3;attempt++){
+ const verified=await targetInventory(token,teams);
+ if(teams.every(team=>verified[team].quantity===desired[team]))return;
+ if(attempt<2)await new Promise(r=>setTimeout(r,350*(attempt+1)));
+ }
+ throw Error("Sweet 16 inventory verification failed for "+teams.join(", ")+"; check Seller Center.");
 }
 const allStock=(q:number)=>Object.fromEntries(TEAM_TARGETS.map(t=>[t.abbr,q]));
 Deno.serve(async(req)=>{
@@ -468,7 +495,7 @@ Deno.serve(async(req)=>{
  if(state.results.length)return reply({error:"Draw finalized; reset to start a new round"},409);
  if(b.action==="claim"){
  if(count>=16||Object.hasOwn(state.claims,b.team)||typeof b.username!=="string"||!b.username.trim()||b.username.trim().length>100)return reply({error:"Team unavailable or invalid username"},409);
- const inv=await stockSnapshot(token);
+ const inv=await targetInventory(token,[b.team]);
  if(inv[b.team].quantity!==1)return reply({error:"TikTok stock already zero; check paid orders before manual assignment."},409);
  await applyStock(token,{[b.team]:0});
  try{return reply({ok:true,state:await boardAction(b)});}catch(err){console.error("Sweet 16 claim reconciliation",String(err));return reply({error:"Stock reserved but board changed; check Seller Center before retrying."},409);}
