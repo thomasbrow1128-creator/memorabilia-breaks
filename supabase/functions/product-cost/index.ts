@@ -45,25 +45,24 @@ Deno.serve(async(req)=>{
  let worker=false,leased=false;
  try{
  const b=await req.json();
- const secret=await db("rpc/product_cost_worker_secret","POST",{});
- worker=b.action==="sync"&&typeof b.worker_secret==="string"&&b.worker_secret.length>=32&&b.worker_secret===secret;
- if(!worker&&!await validPinSession(b.session))return reply({error:"Operator PIN required"},401);
+ if(!await validPinSession(b.session))return reply({error:"Operator PIN required"},401);
+ worker=b.action==="sync";
  if(!worker){
  const start=Number(b.start),end=Number(b.end),offset=Number(b.page_token||0);
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<=start||end-start>93*86400||!Number.isSafeInteger(offset)||offset<0)return reply({error:"Invalid date range"},400);
- const list=await db("product_cost_cache?select=payload&order_date=gte."+start+"&order_date=lt."+end+"&order=order_date.desc,id.asc&limit=500&offset="+offset);
+ const list=await db("product_cost_cache?select=payload&order_date=gte."+start+"&order_date=lt."+end+"&payload->>status=not.in.(UNPAID,CANCELLED,ON_HOLD)&order=order_date.desc,id.asc&limit=500&offset="+offset);
  const state=(await db("product_cost_sync_state?id=eq.1&select=last_success,last_error,last_finance,range_start,range_end,cursor"))[0];
  return reply({ok:true,rows:list.map((r:any)=>r.payload),next_page_token:list.length===500?String(offset+500):"",sync:state});
  }
  const now=new Date(),stamp=now.toISOString();
  const lock=await db("product_cost_sync_state?id=eq.1&or=(lease_until.is.null,lease_until.lt."+encodeURIComponent(stamp)+")","PATCH",{lease_until:new Date(now.getTime()+100000).toISOString()});
  if(!lock.length)return reply({ok:true,busy:true});leased=true;
- const state=lock[0];const ts=Math.floor(now.getTime()/1000);
- let token=await getShopToken();
+ const state=lock[0];if(!state.cursor&&state.last_success&&now.getTime()-Date.parse(state.last_success)<120000){await db("product_cost_sync_state?id=eq.1","PATCH",{lease_until:null});leased=false;return reply({ok:true,throttled:true});}const ts=Math.floor(now.getTime()/1000);
+ let token;try{token=await getShopToken()}catch{const anon=env("SUPABASE_ANON_KEY");const r=await fetch(env("SUPABASE_URL")+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+anon,"Content-Type":"application/json"},body:JSON.stringify({action:"shipping_token_refresh",session:b.session})});if(!r.ok)throw Error("Shop authorization needs renewal");token=await getShopToken();}
  async function call(path:string,params:Record<string,string>,payload?:unknown){
  const q:Record<string,string>={app_key:env("TIKTOK_APP_KEY"),shop_cipher:env("PAIRS_SHOP_CIPHER"),timestamp:String(Math.floor(Date.now()/1000)),...params};const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,env("TIKTOK_APP_SECRET"));const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw,signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok "+path.split("/").slice(-2).join("/")+" "+String(d.code)+" "+String(d.message||"").slice(0,150));return d.data;
  }
- const start=state.cursor?Number(state.range_start):state.last_success?ts-3*86400:ts-93*86400;
+ const start=state.cursor?Number(state.range_start):state.last_success?Math.min(ts-3*86400,Math.floor(Date.parse(state.last_success)/1000)-86400):ts-93*86400;
  const end=state.cursor?Number(state.range_end):ts+1;
  const q:Record<string,string>={page_size:"50"};if(state.cursor)q.page_token=state.cursor;
  const data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
