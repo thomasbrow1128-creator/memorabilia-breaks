@@ -503,8 +503,8 @@ Deno.serve(async(req)=>{
  if(b.action==="claim"){
  if(count>=16||Object.hasOwn(state.claims,b.team)||typeof b.username!=="string"||!b.username.trim()||b.username.trim().length>100)return reply({error:"Team unavailable or invalid username"},409);
  const inv=await targetInventory(token,[b.team]);
- if(inv[b.team].quantity!==1)return reply({error:"TikTok stock already zero; check paid orders before manual assignment."},409);
- await applyStock(token,{[b.team]:0});
+ // Operator PIN permits recording a previously purchased spot with zero stock.
+ if(inv[b.team].quantity>0)await applyStock(token,{[b.team]:0});
  try{return reply({ok:true,state:await boardAction(b)});}catch(err){console.error("Sweet 16 claim reconciliation",String(err));return reply({error:"Stock reserved but board changed; check Seller Center before retrying."},409);}
  }
  return reply({error:"Unsupported action"},400);
