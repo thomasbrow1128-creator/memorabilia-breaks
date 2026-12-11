@@ -434,6 +434,22 @@ Deno.serve(async(req)=>{
  if(state.revision!==b.revision)return reply({error:"Board changed; refresh and retry"},409);
  const count=Object.keys(state.claims).length;
  if(b.action==="rename")return reply({ok:true,state:await boardAction(b)});
+ if(b.action==="remove"){
+ if(!TEAM_TARGETS.some(t=>t.abbr===b.team))return reply({error:"Invalid team"},400);
+ if(state.results.length)return reply({error:"Draw finalized; reset to start a new round"},409);
+ if(!Object.hasOwn(state.claims,b.team))return reply({error:"Team not claimed"},409);
+ if(b.confirm_restock!==true)return reply({error:"Confirm this team is available for resale before restocking."},409);
+ const next=await boardAction(b);
+ try{
+ const token=await getToken();
+ const latest=await boardAction({action:"read"});
+ if(latest.round_id!==next.round_id||Object.hasOwn(latest.claims,b.team)||latest.results.length)return reply({ok:true,state:latest,warning:"Placement removed; board changed before restock. Check Seller Center."});
+ await applyStock(token,{[b.team]:1});
+ const verified=await boardAction({action:"read"});
+ if(Object.hasOwn(verified.claims,b.team)||verified.results.length)await applyStock(token,{[b.team]:0});
+ return reply({ok:true,state:verified});
+ }catch(err){console.error("Sweet 16 removal restock failed",String(err));return reply({ok:true,state:await boardAction({action:"read"}).catch(()=>next),warning:"Placement removed, but TikTok stock could not be restored. Check Seller Center: "+(err instanceof Error?err.message:String(err))});}
+ }
  const token=await getToken();
  if(b.action==="draw"){
  if(state.results.length)return reply({ok:true,state});
@@ -456,14 +472,6 @@ Deno.serve(async(req)=>{
  if(inv[b.team].quantity!==1)return reply({error:"TikTok stock already zero; check paid orders before manual assignment."},409);
  await applyStock(token,{[b.team]:0});
  try{return reply({ok:true,state:await boardAction(b)});}catch(err){console.error("Sweet 16 claim reconciliation",String(err));return reply({error:"Stock reserved but board changed; check Seller Center before retrying."},409);}
- }
- if(b.action==="remove"){
- if(!Object.hasOwn(state.claims,b.team))return reply({error:"Team not claimed"},409);
- if(b.confirm_restock!==true)return reply({error:"Confirm this team is available for resale before restocking."},409);
- await stockSnapshot(token);
- const next=await boardAction(b);
- try{await applyStock(token,{[b.team]:1});const latest=await boardAction({action:"read"});if(Object.hasOwn(latest.claims,b.team)||latest.results.length)await applyStock(token,{[b.team]:0});return reply({ok:true,state:latest});}
- catch(err){return reply({error:"Team removed but TikTok restock failed: "+String(err)},502);}
  }
  return reply({error:"Unsupported action"},400);
  }catch(err){console.error("Sweet 16 inventory",String(err));return reply({error:err instanceof Error?err.message:"Sweet 16 request failed"},500);}
