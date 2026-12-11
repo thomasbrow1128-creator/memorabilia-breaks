@@ -405,45 +405,52 @@ const reply=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,heade
 async function boardAction(b:any){
  return await database("rpc/sweet16_action","POST",{p_action:b.action,p_revision:b.revision??null,p_team:typeof b.team==="string"?b.team:null,p_username:typeof b.username==="string"?b.username:null});
 }
-async function stockSnapshot(token:string){
- const product=await tiktok("/product/202309/products/"+PRODUCT_ID,token);
- const mapping=await resolveTeams(token,product);
- const inventory=Object.fromEntries(Object.entries(mapping).map(([team,id])=>[team,{id,...inventoryFromProduct(product,id)}]));
- return inventory;
+async function usWarehouse(token:string){
+ const data=await tiktok("/logistics/202309/warehouses",token);
+ const list=data?.warehouses??data?.warehouse_list;
+ if(!Array.isArray(list))throw Error("TikTok warehouse list unavailable; no stock changed");
+ const matches=list.filter((w:any)=>["us","uswarehouse","unitedstateswarehouse","unitedstates"].includes(normalize(String(w.name??w.warehouse_name??"")))&&!normalize(String(w.name??w.warehouse_name??"")).includes("wadegreen")&&!["DISABLED","INACTIVE"].includes(String(w.status??"").toUpperCase()));
+ if(matches.length!==1)throw Error("Expected one U.S. warehouse; found "+matches.length+". No inventory changed. Available names: "+list.map((w:any)=>String(w.name??w.warehouse_name??"Unnamed")).join(", "));
+ const id=String(matches[0].id??matches[0].warehouse_id??"");
+ if(!/^\d{15,22}$/.test(id))throw Error("Invalid U.S. warehouse ID");
+ return id;
 }
-async function targetInventory(token:string,teams:string[]){
+async function stockSnapshot(token:string){return targetInventory(token,TEAM_TARGETS.map(t=>t.abbr));}
+async function targetInventory(token:string,teams:string[],warehouseId?:string){
+ const us=warehouseId??await usWarehouse(token);
  const product=await tiktok("/product/202309/products/"+PRODUCT_ID,token);
  if(!Array.isArray(product?.skus))throw Error("Sweet 16 product variants missing");
- const result:Record<string,{id:string,warehouseId:string,quantity:number}>={};
+ const result:Record<string,{id:string,warehouseId:string,quantity:number,inventory:{warehouse_id:string,quantity:number}[]}>={};
  const ids=new Set<string>();
  for(const team of teams){
  const target=TEAM_TARGETS.find(t=>t.abbr===team);
  if(!target)throw Error("Invalid Sweet 16 team: "+team);
  const aliases=[target.full,target.nick,target.abbr,...(target.nick==="Buccaneers"?["bucs"]:[]),...(target.nick==="Jaguars"?["jags"]:[])].map(normalize);
  const matches=product.skus.filter((sku:any)=>Array.isArray(sku.sales_attributes)&&sku.sales_attributes.some((attr:any)=>aliases.includes(normalize(String(attr.value_name||"")))));
- if(matches.length!==1)throw Error("Sweet 16 SKU mapping for "+team+" matched "+matches.length+" variants; no inventory changed.");
+ if(matches.length!==1)throw Error("Sweet 16 SKU mapping for "+team+" matched "+matches.length+" variants");
  const sku=matches[0],id=String(sku.id||"");
  if(!/^\d{15,22}$/.test(id)||ids.has(id))throw Error("Invalid or duplicate Sweet 16 SKU for "+team);
  ids.add(id);
- if(!Array.isArray(sku.inventory)||sku.inventory.length!==1)throw Error("Sweet 16 "+team+" must have exactly one inventory warehouse");
- const inv=sku.inventory[0],quantity=Number(inv.quantity);
- if(!inv.warehouse_id||inv.quantity===null||inv.quantity===""||!Number.isSafeInteger(quantity)||quantity<0)throw Error("Invalid Sweet 16 inventory for "+team);
- result[team]={id,warehouseId:String(inv.warehouse_id),quantity};
+ if(!Array.isArray(sku.inventory))throw Error("Missing inventory for "+team);
+ const inventory=sku.inventory.map((w:any)=>({warehouse_id:String(w.warehouse_id??""),quantity:Number(w.quantity)}));
+ if(inventory.some((w:any)=>!/^\d{15,22}$/.test(w.warehouse_id)||!Number.isSafeInteger(w.quantity)||w.quantity<0)||new Set(inventory.map((w:any)=>w.warehouse_id)).size!==inventory.length)throw Error("Invalid warehouse inventory for "+team);
+ const selected=inventory.filter((w:any)=>w.warehouse_id===us);
+ if(selected.length!==1)throw Error("U.S. warehouse not linked to "+team+"; no stock changed");
+ result[team]={id,warehouseId:us,quantity:selected[0].quantity,inventory};
  }
  return result;
 }
 async function applyStock(token:string,desired:Record<string,number>){
- const teams=Object.keys(desired);
- if(!teams.length)return;
- const inv=await targetInventory(token,teams);
- const changes=teams.filter(team=>inv[team].quantity!==desired[team]).map(team=>({id:inv[team].id,inventory:[{warehouse_id:inv[team].warehouseId,quantity:desired[team]}]}));
+ const teams=Object.keys(desired);if(!teams.length)return;
+ const us=await usWarehouse(token),inv=await targetInventory(token,teams,us);
+ const changes=teams.filter(team=>inv[team].quantity!==desired[team]).map(team=>({id:inv[team].id,inventory:inv[team].inventory.map(w=>({warehouse_id:w.warehouse_id,quantity:w.warehouse_id===us?desired[team]:w.quantity}))}));
  if(changes.length)await tiktok("/product/202309/products/"+PRODUCT_ID+"/inventory/update",token,{skus:changes});
  for(let attempt=0;attempt<3;attempt++){
- const verified=await targetInventory(token,teams);
+ const verified=await targetInventory(token,teams,us);
  if(teams.every(team=>verified[team].quantity===desired[team]))return;
  if(attempt<2)await new Promise(r=>setTimeout(r,350*(attempt+1)));
  }
- throw Error("Sweet 16 inventory verification failed for "+teams.join(", ")+"; check Seller Center.");
+ throw Error("Sweet 16 U.S. warehouse stock verification failed for "+teams.join(", "));
 }
 const allStock=(q:number)=>Object.fromEntries(TEAM_TARGETS.map(t=>[t.abbr,q]));
 Deno.serve(async(req)=>{
