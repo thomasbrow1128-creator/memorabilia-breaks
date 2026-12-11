@@ -699,7 +699,7 @@ function buildTabs() {
     nav.appendChild(btn);
   });
 
-  const sweet=document.createElement("button");sweet.type="button";sweet.dataset.viewBtn="sweet16";sweet.setAttribute("role","tab");sweet.textContent="Sweet 16";sweet.onclick=()=>setTab("sweet16");nav.appendChild(sweet);
+  const sweet=document.createElement("button");sweet.type="button";sweet.dataset.viewBtn="sweet16";sweet.setAttribute("role","tab");sweet.textContent="Sweet 16";sweet.onclick=()=>setTab("sweet16");nav.insertBefore(sweet,nav.querySelector('[data-view-btn="giveaway"]'));
   /* HISTORY sits last, after the boards. It is not in BOARDS because it
      has no boxes to draw - but it belongs on the same row of tabs. */
   const hist = document.createElement("button");
