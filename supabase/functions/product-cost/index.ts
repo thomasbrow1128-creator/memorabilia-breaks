@@ -49,7 +49,7 @@ Deno.serve(async(req)=>{
  worker=b.action==="sync";
  if(!worker){
  const start=Number(b.start),end=Number(b.end),offset=Number(b.page_token||0);
- if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<=start||end-start>93*86400||!Number.isSafeInteger(offset)||offset<0)return reply({error:"Invalid date range"},400);
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<=start||end-start>31*86400||!Number.isSafeInteger(offset)||offset<0)return reply({error:"Invalid date range"},400);
  const list=await db("product_cost_cache?select=payload&order_date=gte."+start+"&order_date=lt."+end+"&payload->>status=not.in.(UNPAID,CANCELLED,ON_HOLD)&order=order_date.desc,id.asc&limit=500&offset="+offset);
  const state=(await db("product_cost_sync_state?id=eq.1&select=last_success,last_error,last_finance,range_start,range_end,cursor"))[0];
  return reply({ok:true,rows:list.map((r:any)=>r.payload),next_page_token:list.length===500?String(offset+500):"",sync:state});
@@ -62,9 +62,12 @@ Deno.serve(async(req)=>{
  async function call(path:string,params:Record<string,string>,payload?:unknown){
  const q:Record<string,string>={app_key:env("TIKTOK_APP_KEY"),shop_cipher:env("PAIRS_SHOP_CIPHER"),timestamp:String(Math.floor(Date.now()/1000)),...params};const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,env("TIKTOK_APP_SECRET"));const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw,signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok "+path.split("/").slice(-2).join("/")+" "+String(d.code)+" "+String(d.message||"").slice(0,150));return d.data;
  }
- const start=state.cursor?Number(state.range_start):state.last_success?Math.min(ts-3*86400,Math.floor(Date.parse(state.last_success)/1000)-86400):ts-93*86400;
- const end=state.cursor?Number(state.range_end):ts+1;
- const q:Record<string,string>={page_size:"50"};if(state.cursor)q.page_token=state.cursor;
+ const floor=ts-30*86400;
+ const legacy=Number(state.range_end)-Number(state.range_start)>31*86400;
+ const resume=!!state.cursor&&!legacy;
+ const start=resume?Number(state.range_start):legacy||!state.last_success?floor:Math.max(floor,Math.min(ts-3*86400,Math.floor(Date.parse(state.last_success)/1000)-86400));
+ const end=resume?Number(state.range_end):ts+1;
+ const q:Record<string,string>={page_size:"50"};if(resume)q.page_token=state.cursor;
  const data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
  if(!Array.isArray(data?.orders))throw Error("Unexpected order search response");
  const orders=data.orders.filter((o:any)=>/^\d{1,32}$/.test(String(o.id))&&Number.isSafeInteger(Number(o.create_time)));
@@ -73,8 +76,8 @@ Deno.serve(async(req)=>{
  const records=orders.map((o:any)=>{const payment=o.payment||{},items=o.line_items||[];const cats=[...new Set(items.map((i:any)=>i.is_auction===true||i.order_type==="AUCTION"||o.is_auction===true||o.order_type==="AUCTION"?"Auctions":types[String(i.product_id)]||"Other / unclassified"))];return {id:String(o.id),order_date:Number(o.create_time),order_synced_at:stamp,payload:{shipping_cost:null,settlement:"Unverified",...(previous.get(String(o.id)) as any||{}),id:String(o.id),date:o.create_time,status:o.status,category:cats.length===1?cats[0]:cats.length>1?"Mixed":"Other / unclassified",revenue:money(payment.sub_total),buyer_shipping:money(payment.shipping_fee),currency:payment.currency||null,packages:(o.packages||[]).map((p:any)=>String(p.id||p.package_id||"")).filter(Boolean)}}});
  if(records.length)await db("product_cost_cache","POST",records);
  const cursor=data.next_page_token||"";
- await db("product_cost_sync_state?id=eq.1","PATCH",{cursor,range_start:start,range_end:end,last_success:cursor?state.last_success:stamp,last_error:null});
- const pending=await db("product_cost_cache?select=id,payload&order=finance_checked_at.asc.nullsfirst&limit=10&payload->>currency=eq.USD");
+ await db("product_cost_sync_state?id=eq.1","PATCH",{cursor,range_start:start,range_end:end,last_success:cursor?(legacy?null:state.last_success):stamp,last_error:null});
+ const pending=await db("product_cost_cache?select=id,payload&order_date=gte."+floor+"&order=finance_checked_at.asc.nullsfirst&limit=10&payload->>currency=eq.USD&payload->>status=not.in.(UNPAID,CANCELLED,ON_HOLD)");
  let financeError=null;
  for(let i=0;i<pending.length;i+=5)await Promise.all(pending.slice(i,i+5).map(async(r:any)=>{
  const row=r.payload;try{const fin=await call("/finance/202501/orders/"+row.id+"/statement_transactions",{});if(String(fin?.order_id)===row.id&&fin.currency==="USD"&&Array.isArray(fin.sku_transactions)&&fin.sku_transactions.length&&fin.sku_transactions.every((t:any)=>t.statement_id)){const net=money(fin.shipping_cost_amount),actual=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.actual_shipping_fee_amount)),buyer=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.customer_paid_shipping_fee_amount));row.shipping_cost=actual.every((v:any)=>v!==null)?-actual.reduce((a:number,v:number)=>a+v,0):null;row.net_shipping_cost=net===null?null:-net;row.settled_buyer_shipping=buyer.every((v:any)=>v!==null)?buyer.reduce((a:number,v:number)=>a+v,0):null;row.settled_revenue=money(fin.revenue_amount);row.settlement="Settled";}}catch(e){financeError=e instanceof Error?e.message:"Finance lookup failed";if(row.settlement!=="Settled")row.settlement="Finance unavailable / pending";}await db("product_cost_cache?id=eq."+r.id,"PATCH",{payload:row,finance_checked_at:stamp});
