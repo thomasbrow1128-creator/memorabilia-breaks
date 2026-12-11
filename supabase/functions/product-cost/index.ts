@@ -37,46 +37,50 @@ async function getShopToken(){
 
 const money=(v:any)=>v===null||v===undefined||v===""?null:Number.isFinite(Number(v))?Number(v):null;
 const types:Record<string,string>={"1732906722534199414":"Pairs","1732629409374703734":"Teams","1732906729764262006":"Divisions","1732952415246258294":"Sweet 16"};
+
+async function db(path:string,method="GET",body?:unknown){const key=env("SUPABASE_SERVICE_ROLE_KEY");const r=await fetch(env("SUPABASE_URL")+"/rest/v1/"+path,{method,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Error("Cache database error "+r.status);return await r.json()}
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"POST required"},405);
+ let worker=false,leased=false;
  try{
- const b=await req.json();if(!await validPinSession(b.session))return reply({error:"Operator PIN required"},401);
- const start=Number(b.start),end=Number(b.end);
- if(!Number.isInteger(start)||!Number.isInteger(end)||end<=start||end-start>93*86400)return reply({error:"Select a date range up to 93 days."},400);
- let token;try{token=await getShopToken()}catch{
- const anon=env("SUPABASE_ANON_KEY");const r=await fetch(env("SUPABASE_URL")+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+anon,"Content-Type":"application/json"},body:JSON.stringify({action:"shipping_token_refresh",session:b.session})});if(!r.ok)throw Error("Shop authorization needs renewal");token=await getShopToken();
+ const b=await req.json();
+ const secret=await db("rpc/product_cost_worker_secret","POST",{});
+ worker=b.action==="sync"&&typeof b.worker_secret==="string"&&b.worker_secret.length>=32&&b.worker_secret===secret;
+ if(!worker&&!await validPinSession(b.session))return reply({error:"Operator PIN required"},401);
+ if(!worker){
+ const start=Number(b.start),end=Number(b.end),offset=Number(b.page_token||0);
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<=start||end-start>93*86400||!Number.isSafeInteger(offset)||offset<0)return reply({error:"Invalid date range"},400);
+ const list=await db("product_cost_cache?select=payload&order_date=gte."+start+"&order_date=lt."+end+"&order=order_date.desc,id.asc&limit=500&offset="+offset);
+ const state=(await db("product_cost_sync_state?id=eq.1&select=last_success,last_error,last_finance,range_start,range_end,cursor"))[0];
+ return reply({ok:true,rows:list.map((r:any)=>r.payload),next_page_token:list.length===500?String(offset+500):"",sync:state});
  }
+ const now=new Date(),stamp=now.toISOString();
+ const lock=await db("product_cost_sync_state?id=eq.1&or=(lease_until.is.null,lease_until.lt."+encodeURIComponent(stamp)+")","PATCH",{lease_until:new Date(now.getTime()+100000).toISOString()});
+ if(!lock.length)return reply({ok:true,busy:true});leased=true;
+ const state=lock[0];const ts=Math.floor(now.getTime()/1000);
+ let token=await getShopToken();
  async function call(path:string,params:Record<string,string>,payload?:unknown){
- const q:Record<string,string>={app_key:env("TIKTOK_APP_KEY"),shop_cipher:env("PAIRS_SHOP_CIPHER"),timestamp:String(Math.floor(Date.now()/1000)),...params};const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,env("TIKTOK_APP_SECRET"));
- const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw});const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok "+path.split("/").slice(-2).join("/")+" rejected: "+String(d.code)+" "+String(d.message||"").slice(0,200));return d.data;
+ const q:Record<string,string>={app_key:env("TIKTOK_APP_KEY"),shop_cipher:env("PAIRS_SHOP_CIPHER"),timestamp:String(Math.floor(Date.now()/1000)),...params};const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,env("TIKTOK_APP_SECRET"));const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw,signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok "+path.split("/").slice(-2).join("/")+" "+String(d.code)+" "+String(d.message||"").slice(0,150));return d.data;
  }
- const q:Record<string,string>={page_size:"50"};if(typeof b.page_token==="string"&&b.page_token.length<4096&&b.page_token)q.page_token=b.page_token;
+ const start=state.cursor?Number(state.range_start):state.last_success?ts-3*86400:ts-93*86400;
+ const end=state.cursor?Number(state.range_end):ts+1;
+ const q:Record<string,string>={page_size:"50"};if(state.cursor)q.page_token=state.cursor;
  const data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
  if(!Array.isArray(data?.orders))throw Error("Unexpected order search response");
- const rows=data.orders.filter((o:any)=>!["UNPAID","CANCELLED","ON_HOLD"].includes(o.status)).map((o:any)=>{
- const payment=o.payment||{},items=o.line_items||[];const cats=[...new Set(items.map((i:any)=>i.is_auction===true||i.order_type==="AUCTION"||o.is_auction===true||o.order_type==="AUCTION"?"Auctions":types[String(i.product_id)]||"Other / unclassified"))];
- const category=cats.length===1?cats[0]:cats.length>1?"Mixed":"Other / unclassified";
- return {id:String(o.id),date:o.create_time,status:o.status,category,revenue:money(payment.sub_total),buyer_shipping:money(payment.shipping_fee),currency:payment.currency||null,packages:(o.packages||[]).map((p:any)=>String(p.id||p.package_id||"")).filter(Boolean),shipping_cost:null,settlement:"Unverified"};
- });
- const errors:Record<string,number>={};
- for(let i=0;i<rows.length;i+=5){
- await Promise.all(rows.slice(i,i+5).map(async(row:any)=>{
- if(!/^\d{1,32}$/.test(row.id)||row.currency!=="USD")return;
- try{
- const fin=await call("/finance/202501/orders/"+row.id+"/statement_transactions",{});
- if(String(fin?.order_id)!==row.id||fin.currency!=="USD"||!Array.isArray(fin.sku_transactions)||!fin.sku_transactions.length||!fin.sku_transactions.every((t:any)=>t.statement_id))return;
- const net=money(fin.shipping_cost_amount);
- const actual=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.actual_shipping_fee_amount));
- const buyer=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.customer_paid_shipping_fee_amount));
- row.shipping_cost=actual.every((v:any)=>v!==null)?-actual.reduce((a:number,v:number)=>a+v,0):null;
- row.net_shipping_cost=net===null?null:-net;
- row.settled_buyer_shipping=buyer.every((v:any)=>v!==null)?buyer.reduce((a:number,v:number)=>a+v,0):null;
- row.settled_revenue=money(fin.revenue_amount);
- row.settlement="Settled";
- }catch(e){const msg=e instanceof Error?e.message:"Finance lookup unavailable";errors[msg]=(errors[msg]||0)+1;row.settlement="Finance unavailable / pending";}
+ const orders=data.orders.filter((o:any)=>/^\d{1,32}$/.test(String(o.id))&&Number.isSafeInteger(Number(o.create_time)));
+ const old=orders.length?await db("product_cost_cache?select=id,payload&id=in.("+orders.map((o:any)=>o.id).join(",")+")"):[];
+ const previous=new Map(old.map((r:any)=>[r.id,r.payload]));
+ const records=orders.map((o:any)=>{const payment=o.payment||{},items=o.line_items||[];const cats=[...new Set(items.map((i:any)=>i.is_auction===true||i.order_type==="AUCTION"||o.is_auction===true||o.order_type==="AUCTION"?"Auctions":types[String(i.product_id)]||"Other / unclassified"))];return {id:String(o.id),order_date:Number(o.create_time),order_synced_at:stamp,payload:{shipping_cost:null,settlement:"Unverified",...(previous.get(String(o.id)) as any||{}),id:String(o.id),date:o.create_time,status:o.status,category:cats.length===1?cats[0]:cats.length>1?"Mixed":"Other / unclassified",revenue:money(payment.sub_total),buyer_shipping:money(payment.shipping_fee),currency:payment.currency||null,packages:(o.packages||[]).map((p:any)=>String(p.id||p.package_id||"")).filter(Boolean)}}});
+ if(records.length)await db("product_cost_cache","POST",records);
+ const cursor=data.next_page_token||"";
+ await db("product_cost_sync_state?id=eq.1","PATCH",{cursor,range_start:start,range_end:end,last_success:cursor?state.last_success:stamp,last_error:null});
+ const pending=await db("product_cost_cache?select=id,payload&order=finance_checked_at.asc.nullsfirst&limit=10&payload->>currency=eq.USD");
+ let financeError=null;
+ for(let i=0;i<pending.length;i+=5)await Promise.all(pending.slice(i,i+5).map(async(r:any)=>{
+ const row=r.payload;try{const fin=await call("/finance/202501/orders/"+row.id+"/statement_transactions",{});if(String(fin?.order_id)===row.id&&fin.currency==="USD"&&Array.isArray(fin.sku_transactions)&&fin.sku_transactions.length&&fin.sku_transactions.every((t:any)=>t.statement_id)){const net=money(fin.shipping_cost_amount),actual=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.actual_shipping_fee_amount)),buyer=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.customer_paid_shipping_fee_amount));row.shipping_cost=actual.every((v:any)=>v!==null)?-actual.reduce((a:number,v:number)=>a+v,0):null;row.net_shipping_cost=net===null?null:-net;row.settled_buyer_shipping=buyer.every((v:any)=>v!==null)?buyer.reduce((a:number,v:number)=>a+v,0):null;row.settled_revenue=money(fin.revenue_amount);row.settlement="Settled";}}catch(e){financeError=e instanceof Error?e.message:"Finance lookup failed";if(row.settlement!=="Settled")row.settlement="Finance unavailable / pending";}await db("product_cost_cache?id=eq."+r.id,"PATCH",{payload:row,finance_checked_at:stamp});
  }));
- }
- return reply({ok:true,rows,next_page_token:data.next_page_token||"",finance_errors:errors,warning:"Actual shipping and net settlement charges are separate. Pending orders are excluded from settled totals."});
- }catch(e){return reply({error:e instanceof Error?e.message:"Finance lookup failed"},502)}
+ await db("product_cost_sync_state?id=eq.1","PATCH",{last_finance:stamp,last_error:financeError,lease_until:null});leased=false;
+ return reply({ok:true,orders:records.length,finance_checked:pending.length,backfill_complete:!cursor});
+ }catch(e){const error=e instanceof Error?e.message:"Sync failed";if(worker&&leased)try{await db("product_cost_sync_state?id=eq.1","PATCH",{last_error:error,lease_until:null})}catch{}return reply({error},502)}
 });
