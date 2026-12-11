@@ -409,8 +409,8 @@ async function usWarehouse(token:string){
  const data=await tiktok("/logistics/202309/warehouses",token);
  const list=data?.warehouses??data?.warehouse_list;
  if(!Array.isArray(list))throw Error("TikTok warehouse list unavailable; no stock changed");
- const matches=list.filter((w:any)=>["us","uswarehouse","unitedstateswarehouse","unitedstates"].includes(normalize(String(w.name??w.warehouse_name??"")))&&!normalize(String(w.name??w.warehouse_name??"")).includes("wadegreen")&&!["DISABLED","INACTIVE"].includes(String(w.status??"").toUpperCase()));
- if(matches.length!==1)throw Error("Expected one U.S. warehouse; found "+matches.length+". No inventory changed. Available names: "+list.map((w:any)=>String(w.name??w.warehouse_name??"Unnamed")).join(", "));
+ const matches=list.filter((w:any)=>normalize(String(w.name??w.warehouse_name??""))==="uspickupwarehouse"&&!normalize(String(w.name??w.warehouse_name??"")).includes("wadegreen")&&!["DISABLED","INACTIVE"].includes(String(w.status??"").toUpperCase()));
+ if(matches.length!==1)throw Error("Expected one U.S Pickup Warehouse; found "+matches.length+". No inventory changed. Available names: "+list.map((w:any)=>String(w.name??w.warehouse_name??"Unnamed")).join(", "));
  const id=String(matches[0].id??matches[0].warehouse_id??"");
  if(!/^\d{15,22}$/.test(id))throw Error("Invalid U.S. warehouse ID");
  return id;
