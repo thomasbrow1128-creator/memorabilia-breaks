@@ -59,6 +59,24 @@ Deno.serve(async(req)=>{
  const category=cats.length===1?cats[0]:cats.length>1?"Mixed":"Other / unclassified";
  return {id:String(o.id),date:o.create_time,status:o.status,category,revenue:money(payment.sub_total),buyer_shipping:money(payment.shipping_fee),currency:payment.currency||null,packages:(o.packages||[]).map((p:any)=>String(p.id||p.package_id||"")).filter(Boolean),shipping_cost:null,settlement:"Unverified"};
  });
- return reply({ok:true,rows,next_page_token:data.next_page_token||"",warning:"Order payments are live. Seller shipping expenses require finance reconciliation; missing expenses are not counted as zero."});
+ const errors:Record<string,number>={};
+ for(let i=0;i<rows.length;i+=5){
+ await Promise.all(rows.slice(i,i+5).map(async(row:any)=>{
+ if(!/^\d{1,32}$/.test(row.id)||row.currency!=="USD")return;
+ try{
+ const fin=await call("/finance/202501/orders/"+row.id+"/statement_transactions",{});
+ if(String(fin?.order_id)!==row.id||fin.currency!=="USD"||!Array.isArray(fin.sku_transactions)||!fin.sku_transactions.length||!fin.sku_transactions.every((t:any)=>t.statement_id))return;
+ const net=money(fin.shipping_cost_amount);
+ const actual=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.actual_shipping_fee_amount));
+ const buyer=fin.sku_transactions.map((t:any)=>money(t.shipping_cost_breakdown?.customer_paid_shipping_fee_amount));
+ row.shipping_cost=actual.every((v:any)=>v!==null)?-actual.reduce((a:number,v:number)=>a+v,0):null;
+ row.net_shipping_cost=net===null?null:-net;
+ row.settled_buyer_shipping=buyer.every((v:any)=>v!==null)?buyer.reduce((a:number,v:number)=>a+v,0):null;
+ row.settled_revenue=money(fin.revenue_amount);
+ row.settlement="Settled";
+ }catch(e){const msg=e instanceof Error?e.message:"Finance lookup unavailable";errors[msg]=(errors[msg]||0)+1;row.settlement="Finance unavailable / pending";}
+ }));
+ }
+ return reply({ok:true,rows,next_page_token:data.next_page_token||"",finance_errors:errors,warning:"Actual shipping and net settlement charges are separate. Pending orders are excluded from settled totals."});
  }catch(e){return reply({error:e instanceof Error?e.message:"Finance lookup failed"},502)}
 });
