@@ -1,7 +1,7 @@
 /* Sweet 16 — independent shared board, authoritative server draw. */
 (function(){
 "use strict";
-let state=null,busy=false,animating=false,loaded=false,serial=0;
+let state=null,busy=false,animating=false,loaded=false,serial=0,lastWarning="";
 const host=()=>document.getElementById("boards");
 const active=()=>typeof currentTab!=="undefined"&&currentTab==="sweet16";
 const byCode=c=>TEAMS.find(t=>t.abbr===c);
@@ -14,12 +14,12 @@ async function request(action,extra={}){
  let session=action==="read"?null:pairStoredSession()||await pairUnlock();
  const send=()=>fetch(SB_URL+"/functions/v1/sweet16",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({action,session,revision:state?.revision,...extra})});
  let r=await send();if(r.status===401&&action!=="read"){localStorage.removeItem(PAIR_SESSION_KEY);session=await pairUnlock();r=await send();}
- const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Sweet 16 request failed");return d.state;
+ const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Sweet 16 request failed");if(d.warning&&action!=="read")lastWarning=d.warning;return d.state;
 }
 async function read(force=false){if(busy||animating||!active())return;const run=++serial;try{const next=await request("read");if(run!==serial||busy||!active())return;const changed=!state||state.revision!==next.revision;if(changed&&!force&&host().contains(document.activeElement)&&document.activeElement.matches("input"))return;state=next;loaded=true;if(force||changed)render();}catch(e){if(active())note(e.message);}}
 async function mutate(action,extra={},reveal=false){
- if(busy||animating||!state)return;busy=true;++serial;note("Saving…");
- try{state=await request(action,extra);if(active()){render();if(reveal)await play();}}
+ if(busy||animating||!state)return;busy=true;++serial;lastWarning="";note("Saving…");
+ try{state=await request(action,extra);if(active()){render();if(lastWarning){note(lastWarning);alert(lastWarning);}if(reveal)await play();}}
  catch(e){note(e.message);try{state=await request("read");}catch{}if(active()){render();note(e.message);}}
  finally{busy=false;if(active()&&!animating)renderControls();}
 }
