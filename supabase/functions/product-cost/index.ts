@@ -57,7 +57,7 @@ Deno.serve(async(req)=>{
  const now=new Date(),stamp=now.toISOString();
  const lock=await db("product_cost_sync_state?id=eq.1&or=(lease_until.is.null,lease_until.lt."+encodeURIComponent(stamp)+")","PATCH",{lease_until:new Date(now.getTime()+100000).toISOString()});
  if(!lock.length)return reply({ok:true,busy:true});leased=true;
- const state=lock[0];if(!state.cursor&&state.last_success&&now.getTime()-Date.parse(state.last_success)<120000){await db("product_cost_sync_state?id=eq.1","PATCH",{lease_until:null});leased=false;return reply({ok:true,throttled:true});}const ts=Math.floor(now.getTime()/1000);
+ const state=lock[0];if(!state.cursor&&!state.last_error&&state.last_success&&now.getTime()-Date.parse(state.last_success)<120000){await db("product_cost_sync_state?id=eq.1","PATCH",{lease_until:null});leased=false;return reply({ok:true,throttled:true});}const ts=Math.floor(now.getTime()/1000);
  let token;try{token=await getShopToken()}catch{const anon=env("SUPABASE_ANON_KEY");const r=await fetch(env("SUPABASE_URL")+"/functions/v1/pairs-inventory",{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+anon,"Content-Type":"application/json"},body:JSON.stringify({action:"shipping_token_refresh",session:b.session})});if(!r.ok)throw Error("Shop authorization needs renewal");token=await getShopToken();}
  async function call(path:string,params:Record<string,string>,payload?:unknown){
  const q:Record<string,string>={app_key:env("TIKTOK_APP_KEY"),shop_cipher:env("PAIRS_SHOP_CIPHER"),timestamp:String(Math.floor(Date.now()/1000)),...params};const raw=payload===undefined?"":JSON.stringify(payload);q.sign=await signed(path,q,raw,env("TIKTOK_APP_SECRET"));const r=await fetch("https://open-api.tiktokglobalshop.com"+path+"?"+new URLSearchParams(q),{method:payload===undefined?"GET":"POST",headers:{"x-tts-access-token":token,"Content-Type":"application/json"},body:payload===undefined?undefined:raw,signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||String(d.code)!=="0")throw Error("TikTok "+path.split("/").slice(-2).join("/")+" "+String(d.code)+" "+String(d.message||"").slice(0,150));return d.data;
@@ -68,8 +68,17 @@ Deno.serve(async(req)=>{
  const start=resume?Number(state.range_start):legacy||!state.last_success?floor:Math.max(floor,Math.min(ts-3*86400,Math.floor(Date.parse(state.last_success)/1000)-86400));
  const end=resume?Number(state.range_end):ts+1;
  const q:Record<string,string>={page_size:"50"};if(resume)q.page_token=state.cursor;
- const data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
- if(!Array.isArray(data?.orders))throw Error("Unexpected order search response");
+ let data:any;
+ for(let attempt=0;attempt<3;attempt++){
+   data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
+   if(Array.isArray(data?.orders))break;
+   if(data&&data.orders==null&&Number(data.total_count)===0&&data.total_count!=null&&!data.next_page_token){data={...data,orders:[]};break;}
+   console.warn("Product Cost unexpected order page",JSON.stringify({keys:data&&typeof data==="object"?Object.keys(data):[],ordersType:typeof data?.orders,totalCount:typeof data?.total_count==="number"?data.total_count:null,hasCursor:!!data?.next_page_token,resuming:resume,attempt}));
+   if(attempt<2)await new Promise(r=>setTimeout(r,400*(attempt+1)));
+ }
+ if(!Array.isArray(data?.orders))throw Error("TikTok returned an incomplete order page; saved orders retained. Retry import.");
+ if(data.next_page_token&&typeof data.next_page_token!=="string")throw Error("TikTok returned an invalid next page token");
+ if(resume&&data.next_page_token===state.cursor)throw Error("TikTok repeated the same order page; retry import.");
  const orders=data.orders.filter((o:any)=>/^\d{1,32}$/.test(String(o.id))&&Number.isSafeInteger(Number(o.create_time)));
  const old=orders.length?await db("product_cost_cache?select=id,payload&id=in.("+orders.map((o:any)=>o.id).join(",")+")"):[];
  const previous=new Map(old.map((r:any)=>[r.id,r.payload]));
