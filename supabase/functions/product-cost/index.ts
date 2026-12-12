@@ -72,7 +72,16 @@ Deno.serve(async(req)=>{
  for(let attempt=0;attempt<3;attempt++){
    data=await call("/order/202309/orders/search",q,{create_time_ge:start,create_time_lt:end});
    if(Array.isArray(data?.orders))break;
-   if(data&&data.orders==null&&Number(data.total_count)===0&&data.total_count!=null&&!data.next_page_token){data={...data,orders:[]};break;}
+   if(data&&data.orders==null&&!data.next_page_token&&Number.isSafeInteger(data.total_count)&&data.total_count>=0){
+     if(data.total_count===0){data={...data,orders:[]};break;}
+     if(resume){
+       const cached=await db("product_cost_cache?select=id&order_date=gte."+start+"&order_date=lt."+end+"&limit="+Math.min(data.total_count,1000));
+       if(data.total_count<=1000&&Array.isArray(cached)&&cached.length===data.total_count){
+         console.info("Product Cost terminal empty page reconciled",JSON.stringify({total:data.total_count,cached:cached.length,start,end}));
+         data={...data,orders:[]};break;
+       }
+     }
+   }
    console.warn("Product Cost unexpected order page",JSON.stringify({keys:data&&typeof data==="object"?Object.keys(data):[],ordersType:typeof data?.orders,totalCount:typeof data?.total_count==="number"?data.total_count:null,hasCursor:!!data?.next_page_token,resuming:resume,attempt}));
    if(attempt<2)await new Promise(r=>setTimeout(r,400*(attempt+1)));
  }
