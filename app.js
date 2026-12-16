@@ -817,7 +817,7 @@ function setTab(tabId) {
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
     $("boardTitle").textContent = "Inventory";
-    $("boardSub").textContent = "Stock bought into the shop, and what it cost.";
+    $("boardSub").textContent = "All stock items at a glance. Select an icon to edit stock, or tick items to move out.";
     $("filter").value = "";
     $("saved").textContent = "";
     renderInventory();
@@ -3753,12 +3753,18 @@ function invGlyph(kind) {
 const SB_INV_URL = SB_WIN_URL + "/rest/v1/inventory";
 
 async function inventoryRead() {
-  const res = await fetch(
-    SB_INV_URL + "?select=*&order=created_at.desc",
-    { headers: { "apikey": SB_WIN_KEY, "Authorization": "Bearer " + SB_WIN_KEY } }
-  );
-  if (!res.ok) throw new Error("Could not read the inventory (" + res.status + ")");
-  return res.json();
+  const all = [];
+  for (let offset=0; ; offset+=500) {
+    const res = await fetch(
+      SB_INV_URL + "?select=*&order=created_at.desc,id.desc&limit=500&offset=" + offset,
+      { headers: { "apikey": SB_WIN_KEY, "Authorization": "Bearer " + SB_WIN_KEY } }
+    );
+    if (!res.ok) throw new Error("Could not read the inventory (" + res.status + ")");
+    const page = await res.json();
+    if (!Array.isArray(page)) throw new Error("Invalid inventory response");
+    all.push(...page);
+    if (page.length < 500) return all;
+  }
 }
 
 async function inventoryAdd(item, cost, qty, note) {
@@ -4084,9 +4090,13 @@ function invRowControls(row) {
   return bar;
 }
 
-async function inventoryUpdate(id, patch) {
+async function inventoryUpdate(id, patch, expected) {
+  let query = "?id=eq." + encodeURIComponent(id);
+  if (expected) Object.keys(expected).forEach(function(k) {
+    if (expected[k] != null) query += "&" + k + "=eq." + encodeURIComponent(expected[k]);
+  });
   const res = await fetch(
-    SB_INV_URL + "?id=eq." + encodeURIComponent(id),
+    SB_INV_URL + query,
     {
       method: "PATCH",
       headers: {
@@ -4103,7 +4113,7 @@ async function inventoryUpdate(id, patch) {
     throw new Error("(" + res.status + ") " + txt);
   }
   const rows = await res.json();
-  if (!rows || !rows.length) throw new Error("the line was not found");
+  if (!rows || !rows.length) throw new Error("Stock changed or was removed. Refresh and try again.");
   return rows[0];
 }
 
@@ -4120,33 +4130,101 @@ function invMoney(n) {
   return "$" + (Number(n) || 0).toFixed(2);
 }
 
-async function renderInventory() {
+/* Keep the editor outside the board host so background refresh cannot
+   erase a draft. Write only after explicit save, and reject stale stock. */
+function openInventoryEditor(row) {
+  if (document.querySelector("dialog.inv-stock-editor[open]")) return;
+  const d = document.createElement("dialog"); d.className = "s16-editor inv-stock-editor";
+  d.setAttribute("aria-label","Edit inventory item");
+  const form = document.createElement("form");
+  const h = document.createElement("h3"); h.textContent = "Edit stock";
+  const caption = document.createElement("p"); caption.textContent = row.item;
+  caption.className = "inv-stock-editor-caption"; form.append(h, caption);
+  function input(label,type,value,min,step) {
+    const wrap = document.createElement("label"); wrap.textContent = label;
+    const el = document.createElement("input"); el.type=type; el.value=value == null ? "" : String(value);
+    if (min != null) el.min=String(min); if(step != null) el.step=String(step);
+    if (label !== "Note") el.required=true;
+    wrap.appendChild(el); form.appendChild(wrap); return el;
+  }
+  const name = input("Item name","text",row.item);
+  const count = input("Quantity in stock","number",row.qty,1,1);
+  const cost = input("Cost each","number",row.cost,0,0.01);
+  const note = input("Note","text",row.note);
+  const actions = document.createElement("div"); actions.className = "s16-editor-actions";
+  function btn(label,type) {const b=document.createElement("button"); b.type=type; b.className="s16-btn"; b.textContent=label; actions.appendChild(b);return b;}
+  const save=btn("Save stock","submit"), cancel=btn("Cancel","button"), del=btn("Delete item","button");
+  del.classList.add("inv-stock-delete");
+  const status=document.createElement("p");status.setAttribute("role","status");form.append(actions,status);
+  d.appendChild(form);document.body.appendChild(d);let busy=false;
+  function lock(on){busy=on;[name,count,cost,note,save,cancel,del].forEach(el=>el.disabled=on);}
+  cancel.onclick=()=>{if(!busy)d.close();};
+  d.addEventListener("cancel",ev=>{if(busy)ev.preventDefault();});
+  d.addEventListener("close",()=>d.remove(),{once:true});
+  form.addEventListener("submit",async ev=>{
+    ev.preventDefault(); if(busy)return;
+    const item=name.value.trim(),qty=Number(count.value),price=Number(cost.value);
+    if(!item||!Number.isSafeInteger(qty)||qty<1||!cost.value.trim()||!Number.isFinite(price)||price<0){status.textContent="Enter an item name, valid quantity and cost.";return;}
+    const all={item,qty,cost:Math.round(price*100)/100,note:note.value.trim()}, patch={}, expected={};
+    for(const k of Object.keys(all)){if(String(all[k])!==String(row[k]??"")){patch[k]=all[k];expected[k]=row[k];}}
+    if(!Object.keys(patch).length){d.close();return;}
+    lock(true);status.textContent="Saving…";
+    try{await inventoryUpdate(row.id,patch,expected);d.close();$("saved").textContent=item+" stock saved.";await renderInventory(true);}
+    catch(err){status.textContent=err.message;lock(false);}
+  });
+  del.onclick=async()=>{
+    if(busy||!window.confirm("Delete "+row.item+" from stock? This does not create a move-out report."))return;
+    lock(true);try{await inventoryRemove(row.id);delete window.__invPicked[row.id];d.close();$("saved").textContent=row.item+" removed.";await renderInventory(true);}
+    catch(err){status.textContent=err.message;lock(false);}
+  };
+  d.showModal(); count.focus(); count.select();
+}
+
+let invRenderVersion = 0;
+async function renderInventory(force) {
   const host = $("boards");
-  if (!host) return;
+  if (!host || currentTab !== "inventory") return;
+  const version = ++invRenderVersion;
 
   let rows = [];
   let outRows = [];
   try {
     rows = await inventoryRead();
   } catch (err) {
-    host.innerHTML = "";
-    const p = document.createElement("p");
-    p.className = "empty";
-    p.textContent = err.message;
-    host.appendChild(p);
+    if (currentTab !== "inventory" || version !== invRenderVersion) return;
+    $("saved").textContent = err.message;
+    if (!host.querySelector(".invsplit")) {
+      host.innerHTML = "";
+      const p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = err.message;
+      host.appendChild(p);
+    }
     return;
   }
-  try { outRows = await inventoryOutRead(); } catch (e) { outRows = []; }
+  try { outRows = await inventoryOutRead(); } catch (e) {
+    if (currentTab !== "inventory" || version !== invRenderVersion) return;
+    $("saved").textContent = "Could not refresh the move-out report.";
+    if (host.querySelector(".invsplit")) return;
+    outRows = [];
+  }
+  if (currentTab !== "inventory" || version !== invRenderVersion) return;
+  const signature = JSON.stringify([rows,outRows]);
+  if (!force && host.querySelector(".invsplit")) {
+    if (host.dataset.invSignature === signature) return;
+    if (host.contains(document.activeElement) && document.activeElement.matches("input,textarea")) return;
+  }
+  host.dataset.invSignature = signature;
 
   /* which lines are ticked - kept between redraws */
   if (!window.__invPicked) window.__invPicked = {};
-  const picked = window.__invPicked;
+  let picked = window.__invPicked;
 
   host.innerHTML = "";
 
   /* ---------- LAYOUT: stock on the left, the picker on the right ---------- */
   const split = document.createElement("div");
-  split.className = "invsplit";
+  split.className = "invsplit inv-stock-layout";
 
   const left = document.createElement("div");
   left.className = "invleft";
@@ -4229,7 +4307,7 @@ async function renderInventory() {
       $("saved").textContent = name + " logged: " + qty + " at " + invMoney(cost) + " each.";
       itemIn.value = ""; costIn.value = ""; qtyIn.value = "1"; noteIn.value = "";
       itemIn.focus();
-      renderInventory();
+      renderInventory(true);
     } catch (err) {
       $("saved").textContent = err.message;
     }
@@ -4272,152 +4350,108 @@ async function renderInventory() {
     left.appendChild(head);
   }
 
-  /* the tick state has to survive a redraw, so drop anything gone */
-  /* the tick state has to survive a redraw, so drop anything gone */
+  /* Keep selected row IDs between redraws; remove IDs no longer in stock. */
   const stillHere = {};
   rows.forEach(function (r) { if (picked[r.id]) stillHere[r.id] = true; });
   window.__invPicked = picked = stillHere;
 
-  /* ================= LEFT: THE STOCK =================
-
-     THIS IS THE CREDIT SIDE'S SHAPE. Every logged line is a ROW you can
-     see and change, exactly as a customer's credit row works on the
-     Credit tab: a quantity box, an icon, what it is, cost each, the line
-     total, and + / - / Delete buttons ON THE ROW ITSELF.
-
-     WHY IT CHANGED. The cards were a fixed picture of what had been
-     logged. If a cost was typed wrong, or three arrived instead of two,
-     the only way to fix it was to take the line out and log it again.
-     The Credit side never had that problem, because every row carries
-     its own adjust controls - so the inventory now does the same.
-
-     SELECTION STILL WORKS, and it is the tick in the first column. Tick
-     rows and they come together in the panel on the right, grouped by
-     what they are, with the cost added up. */
+  /* Each saved inventory line is always rendered as its own stock tile.
+     The icon opens a dedicated editor; selection for move-out is separate. */
   if (!rows.length) {
     const p = document.createElement("p");
     p.className = "empty";
     p.textContent = "Nothing in stock. Enter an item and what it cost above.";
     left.appendChild(p);
   } else {
-    const table = document.createElement("table");
-    table.className = "invTable";
-    const thead = document.createElement("thead");
-    thead.innerHTML = "<tr><th class='invpickcol'></th><th>Item</th>" +
-      "<th>Cost each</th><th>How many</th><th>Line total</th>" +
-      "<th>Adjust</th></tr>";
-    table.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-
+    const grid = document.createElement("div");
+    grid.className = "invgrid inv-stock-grid";
     rows.forEach(function (r) {
       const kind = invIconKind(r.item);
       const accent = invAccent(kind);
-
-      const tr = document.createElement("tr");
-      tr.className = "invrow" + (picked[r.id] ? " on" : "");
-      tr.style.setProperty("--inv-accent", accent.ink);
-      tr.style.setProperty("--inv-glow", accent.glow);
-
-      /* ---- 1. THE TICK. This is the selection. ---- */
-      const cPick = document.createElement("td");
-      cPick.className = "invpickcell";
-      const tick = document.createElement("button");
-      tick.type = "button";
-      tick.className = "invtick" + (picked[r.id] ? " on" : "");
-      tick.textContent = picked[r.id] ? "\u2713" : "";
-      tick.title = picked[r.id] ? "Selected - click to drop it" : "Select this line";
-      tick.setAttribute("aria-pressed", picked[r.id] ? "true" : "false");
-      tick.addEventListener("click", function () {
-        if (picked[r.id]) delete picked[r.id];
-        else picked[r.id] = true;
-        tr.className = "invrow" + (picked[r.id] ? " on" : "");
-        tick.className = "invtick" + (picked[r.id] ? " on" : "");
-        tick.textContent = picked[r.id] ? "\u2713" : "";
-        tick.setAttribute("aria-pressed", picked[r.id] ? "true" : "false");
-        drawPanel();
-      });
-      cPick.appendChild(tick);
-      tr.appendChild(cPick);
-
-      /* ---- 2. THE ITEM, behind its icon ---- */
-      const cItem = document.createElement("td");
-      cItem.className = "invwho";
-
-      const ico = document.createElement("span");
-      ico.className = "invrowicon";
-      ico.innerHTML = invGlyph(kind);
-      cItem.appendChild(ico);
-
-      const nm = document.createElement("b");
-      nm.className = "invrowname";
-      nm.textContent = r.item || "(no name)";
-      nm.title = "Click to change what this is";
-      nm.addEventListener("click", function () { startInvEdit(tr, r, cItem); });
-      cItem.appendChild(nm);
-
+      const tile = document.createElement("article");
+      tile.className = "invcard inv-stock-tile" + (picked[r.id] ? " on" : "");
+      tile.style.setProperty("--inv-accent", accent.ink);
+      tile.style.setProperty("--inv-glow", accent.glow);
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "inv-stock-open";
+      edit.setAttribute("aria-label", "Edit stock: " + (r.item || "Unnamed item"));
+      const icon = document.createElement("span");
+      icon.className = "inv-stock-icon";
+      icon.innerHTML = invGlyph(kind);
+      const name = document.createElement("strong");
+      name.className = "invcardname";
+      name.textContent = r.item || "(no name)";
+      edit.append(icon, name);
+      edit.addEventListener("click", function () { openInventoryEditor(r); });
+      tile.appendChild(edit);
+      const facts = document.createElement("div");
+      facts.className = "inv-stock-facts";
+      const qty = document.createElement("strong");
+      qty.className = "inv-stock-qty";
+      qty.textContent = String(Number(r.qty) || 0);
+      const qtyLabel = document.createElement("small");
+      qtyLabel.textContent = "IN STOCK";
+      const current = document.createElement("div");
+      current.className = "inv-stock-count";
+      current.append(qty, qtyLabel);
+      const cost = document.createElement("div");
+      cost.className = "inv-stock-cost";
+      const costEach = document.createElement("b");
+      costEach.textContent = invMoney(r.cost) + " / ea";
+      const costTotal = document.createElement("small");
+      costTotal.textContent = invMoney((Number(r.cost)||0)*(Number(r.qty)||0)) + " total";
+      cost.append(costEach,costTotal);facts.append(current,cost);tile.appendChild(facts);
       if (r.note) {
-        const nt = document.createElement("i");
-        nt.className = "invrownote";
-        nt.textContent = r.note;
-        cItem.appendChild(nt);
+        const note = document.createElement("p");
+        note.className = "invcardnote";
+        note.textContent = r.note;
+        tile.appendChild(note);
       }
-      tr.appendChild(cItem);
-
-      /* ---- 3. COST EACH, editable in place ---- */
-      const cCost = document.createElement("td");
-      cCost.className = "invnum";
-      const costIn = document.createElement("input");
-      costIn.type = "number";
-      costIn.step = "0.01";
-      costIn.min = "0";
-      costIn.className = "creditinput invnuminput";
-      costIn.value = (Number(r.cost) || 0).toFixed(2);
-      costIn.inputMode = "decimal";
-      costIn.title = "Cost each";
-      costIn.addEventListener("change", function () {
-        saveInvLine(r, { cost: Number(costIn.value) || 0 }, costIn);
+      const actions = document.createElement("div");
+      actions.className = "inv-stock-controls";
+      const minus = document.createElement("button");
+      minus.type = "button"; minus.className = "s16-btn"; minus.textContent = "−";
+      minus.setAttribute("aria-label", "Remove one from " + r.item);
+      minus.disabled = Number(r.qty) <= 1;
+      const plus = document.createElement("button");
+      plus.type = "button"; plus.className = "s16-btn"; plus.textContent = "+";
+      plus.setAttribute("aria-label", "Add one to " + r.item);
+      const tick = document.createElement("button");
+      tick.type = "button"; tick.className = "s16-btn inv-stock-pick";
+      function showSelection() {
+        const on = !!picked[r.id];
+        tile.classList.toggle("on", on);
+        tick.setAttribute("aria-pressed", String(on));
+        tick.setAttribute("aria-label", (on ? "Deselect " : "Select for move-out: ") + r.item);
+        tick.textContent = on ? "✓ Selected" : "Select";
+      }
+      showSelection();
+      tick.addEventListener("click", function () {
+        if (picked[r.id]) delete picked[r.id]; else picked[r.id] = true;
+        showSelection(); drawPanel();
       });
-      cCost.appendChild(costIn);
-      tr.appendChild(cCost);
-
-      /* ---- 4. HOW MANY, editable in place ---- */
-      const cQty = document.createElement("td");
-      cQty.className = "invnum";
-      const qtyIn = document.createElement("input");
-      qtyIn.type = "number";
-      qtyIn.step = "1";
-      qtyIn.min = "1";
-      qtyIn.className = "creditinput invnuminput";
-      qtyIn.value = r.qty || 1;
-      qtyIn.inputMode = "numeric";
-      qtyIn.title = "How many in stock";
-      qtyIn.addEventListener("change", function () {
-        saveInvLine(r, { qty: Math.max(1, parseInt(qtyIn.value, 10) || 1) }, qtyIn);
-      });
-      cQty.appendChild(qtyIn);
-      tr.appendChild(cQty);
-
-      /* ---- 5. THE LINE TOTAL, worked out from the two above ---- */
-      const cLine = document.createElement("td");
-      cLine.className = "invline";
-      cLine.textContent = invMoney((Number(r.cost) || 0) * (Number(r.qty) || 1));
-      tr.appendChild(cLine);
-
-      /* ---- 6. ADJUST: the same + / - / Delete the Credit rows carry ---- */
-      const cAdj = document.createElement("td");
-      cAdj.className = "invadj";
-      cAdj.appendChild(invRowControls(r));
-      tr.appendChild(cAdj);
-
-      tbody.appendChild(tr);
+      let busy = false;
+      async function adjust(delta) {
+        if (busy) return;
+        const next = Number(r.qty) + delta;
+        if (next < 1 || !Number.isSafeInteger(next)) return;
+        busy = true; minus.disabled = plus.disabled = edit.disabled = tick.disabled = true;
+        try {
+          await inventoryUpdate(r.id, {qty:next}, {qty:r.qty});
+          $("saved").textContent = r.item + ": " + next + " in stock.";
+          await renderInventory(true);
+        } catch (err) {
+          $("saved").textContent = err.message;
+          await renderInventory(true);
+        } finally { busy = false; minus.disabled = Number(r.qty)<=1; plus.disabled = edit.disabled = tick.disabled = false; }
+      }
+      minus.addEventListener("click", function(){adjust(-1);});
+      plus.addEventListener("click", function(){adjust(1);});
+      actions.append(minus,plus,tick);tile.appendChild(actions);
+      grid.appendChild(tile);
     });
-
-    table.appendChild(tbody);
-    const wrap = document.createElement("div");
-    wrap.className = "invtablewrap";
-    wrap.appendChild(table);
-    left.appendChild(wrap);
+    left.appendChild(grid);
   }
 
   /* ================= RIGHT: THE PANEL =================
@@ -4582,7 +4616,7 @@ async function renderInventory() {
           $("saved").textContent += " Some did not go: " + res.failed.join("; ");
         }
         window.__invPicked = {};
-        renderInventory();
+        renderInventory(true);
       } catch (err) {
         $("saved").textContent = err.message;
         go.disabled = false;
@@ -4597,7 +4631,7 @@ async function renderInventory() {
     clear.textContent = "Clear the selection";
     clear.addEventListener("click", function () {
       window.__invPicked = {};
-      renderInventory();
+      renderInventory(true);
     });
     card.appendChild(clear);
 
@@ -4678,7 +4712,7 @@ async function renderInventory() {
           if (res.failed && res.failed.length) {
             $("saved").textContent += " " + res.failed.join("; ");
           }
-          renderInventory();
+          renderInventory(true);
         } catch (err) {
           $("saved").textContent = err.message;
           back.disabled = false;
