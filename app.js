@@ -763,7 +763,7 @@ function setTab(tabId) {
     });
 
     $("boardTitle").textContent = "History";
-    $("boardSub").textContent = "Every board written down when it was reset, newest first.";
+    $("boardSub").textContent = "Saved boards, newest first. Select a participant to record their win.";
     $("filter").value = "";
 
     /* THE TOOLBAR IS LEFT ALONE HERE.
@@ -2496,14 +2496,95 @@ async function historyLoad() {
   return historyRows;
 }
 
+/* Record an archived participant's win without touching the saved board,
+   its live inventory, or the giveaway. Keep the editor outside #boards so
+   normal background refreshes cannot erase a prize while it is being typed. */
+function openHistoryWinner(row, item) {
+  const username = personName(item.name);
+  const target = String(item.box || "").trim();
+  if (!username || !target || document.querySelector("dialog.history-winner-editor[open]")) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "s16-editor history-winner-editor";
+  dialog.setAttribute("aria-label", "Record winner");
+  const form = document.createElement("form");
+  const title = document.createElement("h3");
+  title.textContent = "Record winner";
+  const selected = document.createElement("p");
+  selected.className = "history-winner-selected";
+  selected.textContent = username + " · " + target;
+  const context = document.createElement("p");
+  context.className = "history-winner-context";
+  context.textContent = (row.board_label || row.board_id || "Saved board") +
+    " · " + new Date(row.cleared_at).toLocaleString();
+  const label = document.createElement("label");
+  label.textContent = "Item won";
+  const field = document.createElement("input");
+  field.type = "text";
+  field.required = true;
+  field.autocomplete = "off";
+  field.placeholder = "e.g. Signed helmet";
+  label.appendChild(field);
+
+  const actions = document.createElement("div");
+  actions.className = "s16-editor-actions";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "s16-btn history-winner-save";
+  save.textContent = "Add to Winners";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "s16-btn";
+  cancel.textContent = "Cancel";
+  const message = document.createElement("p");
+  message.setAttribute("role", "status");
+  actions.append(save, cancel);
+  form.append(title, selected, context, label, actions, message);
+  dialog.appendChild(form);
+  document.body.appendChild(dialog);
+  let saving = false;
+  cancel.onclick = function () { if (!saving) dialog.close(); };
+  dialog.addEventListener("cancel", function (ev) { if (saving) ev.preventDefault(); });
+  dialog.addEventListener("close", function () { dialog.remove(); }, { once: true });
+  form.addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    if (saving) return;
+    const prize = field.value.trim();
+    if (!prize) { message.textContent = "Enter the item won."; field.focus(); return; }
+    saving = true;
+    save.disabled = cancel.disabled = field.disabled = true;
+    save.textContent = "Saving…";
+    message.textContent = "";
+    try {
+      const win = await boardLogWin(target, username, prize);
+      if (!win) throw new Error("No saved winner was returned. Check Winners before retrying.");
+    } catch (err) {
+      saving = false;
+      save.disabled = cancel.disabled = field.disabled = false;
+      save.textContent = "Add to Winners";
+      message.textContent = err.message || "Could not save the winner.";
+      return;
+    }
+    dialog.close();
+    $("saved").textContent = username + " won " + prize + " — added to Winners.";
+    if (typeof refreshWinnersPage === "function") {
+      try { await refreshWinnersPage(); } catch (err) { /* saved already; next refresh will show it */ }
+    }
+  });
+  dialog.showModal();
+  field.focus();
+}
+
 /* one saved reset, openable to show who sat where */
 function buildHistoryEntry(row) {
   const wrap = document.createElement("div");
   wrap.className = "histentry";
+  wrap.dataset.historyId = String(row.id);
 
   const head = document.createElement("button");
   head.type = "button";
   head.className = "histhead";
+  head.setAttribute("aria-expanded", "false");
 
   const when = new Date(row.cleared_at);
   const good = !isNaN(when);
@@ -2547,7 +2628,27 @@ function buildHistoryEntry(row) {
     list.forEach(function (item) {
       const tr = document.createElement("tr");
       tr.appendChild(textCell(item.box || "-"));
-      tr.appendChild(textCell(item.name || "-"));
+      const cell = document.createElement("td");
+      tr.appendChild(cell);
+      const name = personName(item.name);
+      if (name && item.box) {
+        tr.className = "history-winner-row";
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "history-winner-pick";
+        pick.title = "Record a win for " + name;
+        pick.setAttribute("aria-label", "Record winner: " + name + " — " + item.box);
+        const icon = document.createElement("span");
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = "🏆";
+        const who = document.createElement("span");
+        who.textContent = name;
+        pick.append(icon, who);
+        cell.appendChild(pick);
+        tr.addEventListener("click", function () { openHistoryWinner(row, item); });
+      } else {
+        cell.textContent = item.name || "-";
+      }
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -2558,6 +2659,7 @@ function buildHistoryEntry(row) {
     const open = body.style.display !== "none";
     body.style.display = open ? "none" : "";
     chev.textContent = open ? "\u25B8" : "\u25BE";
+    head.setAttribute("aria-expanded", String(!open));
   });
 
   wrap.appendChild(head);
@@ -2610,7 +2712,13 @@ function buildHistoryEntry(row) {
 
 function renderHistory() {
   const host = $("boards");
-  if (!host) return;
+  if (!host || currentTab !== "history") return;
+  const signature = JSON.stringify(historyRows);
+  if (host.firstElementChild?.classList.contains("histentry") && host.dataset.historySignature === signature) return;
+  const expanded = new Set(Array.from(host.querySelectorAll(".histentry")).filter(function (entry) {
+    return entry.querySelector(".histhead")?.getAttribute("aria-expanded") === "true";
+  }).map(function (entry) { return entry.dataset.historyId; }));
+  host.dataset.historySignature = signature;
   host.innerHTML = "";
 
   const count = $("count");
@@ -2630,7 +2738,9 @@ function renderHistory() {
   }
 
   historyRows.forEach(function (row) {
-    host.appendChild(buildHistoryEntry(row));
+    const entry = buildHistoryEntry(row);
+    host.appendChild(entry);
+    if (expanded.has(String(row.id))) entry.querySelector(".histhead").click();
   });
 }
 
