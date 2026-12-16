@@ -124,6 +124,15 @@
 @media(max-width:480px){.inv-stock-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.inv-stock-tile{padding:7px}.inv-stock-controls{grid-template-columns:25px 25px 1fr}.inv-stock-qty{font-size:20px}}
 
 </style>
+<style>
+.credit-dated-table .credit-day-heading th{background:#182c47;color:#dceeff;font-size:14px;text-align:left;padding:12px 10px;border-top:2px solid #7BAFD480;letter-spacing:.025em}
+.credit-dated-table .credit-day-total td{background:#101f35;border-top:1px solid #7BAFD44d;border-bottom:2px solid #7BAFD455;padding:12px 10px}
+.credit-day-summary{display:flex;align-items:center;gap:12px 24px;justify-content:flex-end;flex-wrap:wrap;color:#d1deef;font-size:12px}
+.credit-day-summary>strong{margin-right:auto;color:#e4ecff;font-size:13px}
+.credit-day-summary b{font-size:14px;font-variant-numeric:tabular-nums;margin-left:4px}
+.credit-day-summary b.credit-positive{color:#75e6a7}.credit-day-summary b.credit-negative{color:#ff9a9a}
+@media(max-width:600px){.credit-day-summary{justify-content:flex-start;gap:8px 14px}.credit-day-summary>strong{width:100%}}
+</style>
 </head>
 <body>
 
@@ -316,7 +325,7 @@
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=inventory-icons-1"></script>
+<script src="app.js?v=credit-daily-totals-1"></script>
 
 <script>
 (function () {
