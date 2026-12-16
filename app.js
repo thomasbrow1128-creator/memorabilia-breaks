@@ -3400,32 +3400,82 @@ function creditControls(person) {
 
 /* ---------- THE CREDIT PAGE (control side) ---------- */
 let creditRenderGeneration=0;
+/* Keep the date grouping independent of the device's timezone. Eastern
+   Time is the shop's reporting day; DST is handled by Intl. */
+const creditDateFormatter = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"});
+const creditDayLabelFormatter = new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"long",month:"short",day:"numeric",year:"numeric"});
+const creditTimeFormatter = new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit",second:"2-digit"});
+function creditActivityGroups(rows){
+ const groups=new Map();
+ for(const row of rows){
+  const date=new Date(row.created_at),valid=!!row.created_at&&!isNaN(date);
+  const key=valid?creditDateFormatter.format(date):"unknown";
+  if(!groups.has(key))groups.set(key,{key,label:valid?creditDayLabelFormatter.format(date):"Unknown date",rows:[],added:0,spent:0});
+  const group=groups.get(key);group.rows.push(row);
+  const cents=Math.round(Number(row.delta)*100);
+  if(cents>0)group.added+=cents;else if(cents<0)group.spent-=cents;
+ }
+ return Array.from(groups.values());
+}
 async function renderCreditActivity(dashboard,generation){
  const section=document.createElement("section");section.className="credit-section credit-activity";
  const title=document.createElement("h3");title.textContent="Credit activity log";
  const tools=document.createElement("div");tools.className="credit-log-tools";
  const search=document.createElement("input");search.type="search";search.placeholder="Search username";search.setAttribute("aria-label","Search credit activity");
- const type=document.createElement("select");type.setAttribute("aria-label","Filter credit activity");for(const [v,t] of [["all","All transactions"],["add","Credit added"],["remove","Credit removed"]]){const opt=document.createElement("option");opt.value=v;opt.textContent=t;type.append(opt);}
+ const type=document.createElement("select");type.setAttribute("aria-label","Filter credit activity");for(const [v,t] of [["all","All transactions"],["add","Credit added"],["remove","Credit spent"]]){const opt=document.createElement("option");opt.value=v;opt.textContent=t;type.append(opt);}
  const refresh=document.createElement("button");refresh.className="ghost";refresh.textContent="Refresh";refresh.type="button";tools.append(search,type,refresh);
  const content=document.createElement("div");content.className="credit-log-table";const nav=document.createElement("div");nav.className="credit-log-nav";const status=document.createElement("p");status.className="credit-log-status";status.setAttribute("role","status");section.append(title,tools,status,content,nav);dashboard.append(section);
- let page=0,serial=0;const size=15;
+ let page=0,serial=0,groups=[],loading=false;const daysPerPage=5,batchSize=500;
  const fmt=n=>Number(n||0).toLocaleString("en-US",{style:"currency",currency:"USD"});
- async function load(){
-  const run=++serial;status.textContent="Loading activity…";nav.replaceChildren();
-  try{
-   const q=new URLSearchParams({select:"username,delta,balance,note,created_at,id",order:"created_at.desc,id.desc",offset:String(page*size),limit:String(size+1)});
-   const name=search.value.trim().replace(/^@/,"");if(name)q.set("username","ilike.*"+name.replace(/[\\%_*]/g,c=>"\\"+c)+"*");
-   if(type.value==="add")q.set("delta","gt.0");if(type.value==="remove")q.set("delta","lt.0");
-   const res=await fetch(SB_WIN_URL+"/rest/v1/credit_log?"+q,{headers:{apikey:SB_WIN_KEY,Authorization:"Bearer "+SB_WIN_KEY}});
-   if(!res.ok)throw Error("Could not read credit history ("+res.status+")");
-   const rows=await res.json();if(run!==serial||generation!==creditRenderGeneration||currentTab!=="credit")return;
-   content.replaceChildren();status.textContent=rows.length?"Newest first · timestamps in local time":"No matching credit transactions.";
-   const table=document.createElement("table");const head=document.createElement("thead");head.innerHTML="<tr><th>Customer</th><th>Action</th><th>Change</th><th>Balance after</th><th>Date &amp; time</th><th>Note</th></tr>";table.append(head);const body=document.createElement("tbody");
-   for(const row of rows.slice(0,size)){const tr=document.createElement("tr");const delta=Number(row.delta);const date=new Date(row.created_at);const values=["@"+row.username,delta>0?"Added":"Removed",(delta>0?"+":"−")+fmt(Math.abs(delta)),fmt(row.balance),isNaN(date)?"—":date.toLocaleString(),row.note||"—"];for(let i=0;i<values.length;i++){const cell=document.createElement("td");cell.textContent=values[i];if(i===1||i===2)cell.className=delta>0?"credit-positive":"credit-negative";tr.append(cell);}body.append(tr);}table.append(body);content.append(table);
-   const prev=document.createElement("button"),next=document.createElement("button"),label=document.createElement("span");prev.type=next.type="button";prev.className=next.className="ghost";prev.textContent="‹ Previous";next.textContent="Next ›";prev.disabled=page===0;next.disabled=rows.length<=size;label.textContent="Page "+(page+1);prev.onclick=()=>{page--;load()};next.onclick=()=>{page++;load()};nav.append(prev,label,next);
-  }catch(e){if(run===serial&&generation===creditRenderGeneration&&currentTab==="credit"){content.replaceChildren();status.textContent=e.message;}}
+ const active=run=>run===serial&&generation===creditRenderGeneration&&currentTab==="credit";
+ const matches=row=>type.value==="all"||(type.value==="add"?Number(row.delta)>0:Number(row.delta)<0);
+ function draw(){
+  if(loading||generation!==creditRenderGeneration||currentTab!=="credit")return;
+  content.replaceChildren();nav.replaceChildren();
+  const filtered=groups.filter(g=>g.rows.some(matches));
+  page=Math.min(page,Math.max(0,Math.ceil(filtered.length/daysPerPage)-1));
+  status.textContent=filtered.length?"Newest first · Eastern Time · Daily totals include added and spent credit for the matching customers.":"No matching credit transactions.";
+  if(!filtered.length)return;
+  const table=document.createElement("table");table.className="credit-dated-table";
+  const head=document.createElement("thead");head.innerHTML="<tr><th>Customer</th><th>Action</th><th>Change</th><th>Balance after</th><th>Time (ET)</th><th>Note</th></tr>";table.append(head);
+  for(const group of filtered.slice(page*daysPerPage,(page+1)*daysPerPage)){
+   const body=document.createElement("tbody");body.className="credit-day-group";
+   const dateRow=document.createElement("tr");dateRow.className="credit-day-heading";
+   const dateCell=document.createElement("th");dateCell.colSpan=6;dateCell.scope="rowgroup";dateCell.textContent=group.label;dateRow.append(dateCell);body.append(dateRow);
+   for(const row of group.rows.filter(matches)){
+    const tr=document.createElement("tr");const delta=Number(row.delta);const date=new Date(row.created_at);
+    const values=["@"+row.username,delta>0?"Added":delta<0?"Spent":"No change",(delta>0?"+":delta<0?"−":"")+fmt(Math.abs(delta)),fmt(row.balance),!row.created_at||isNaN(date)?"—":creditTimeFormatter.format(date),row.note||"—"];
+    for(let i=0;i<values.length;i++){const cell=document.createElement("td");cell.textContent=values[i];if((i===1||i===2)&&delta)cell.className=delta>0?"credit-positive":"credit-negative";tr.append(cell);}body.append(tr);
+   }
+   const totalRow=document.createElement("tr");totalRow.className="credit-day-total";
+   const totalCell=document.createElement("td");totalCell.colSpan=6;
+   const summary=document.createElement("div");summary.className="credit-day-summary";
+   const label=document.createElement("strong");label.textContent="Daily totals";summary.append(label);
+   const added=document.createElement("span");added.textContent="Total credit added: ";const addedAmount=document.createElement("b");addedAmount.className="credit-positive";addedAmount.textContent=fmt(group.added/100);added.append(addedAmount);
+   const spent=document.createElement("span");spent.textContent="Total credit spent: ";const spentAmount=document.createElement("b");spentAmount.className="credit-negative";spentAmount.textContent=fmt(group.spent/100);spent.append(spentAmount);
+   summary.append(added,spent);totalCell.append(summary);totalRow.append(totalCell);body.append(totalRow);table.append(body);
+  }
+  content.append(table);
+  const prev=document.createElement("button"),next=document.createElement("button"),label=document.createElement("span");prev.type=next.type="button";prev.className=next.className="ghost";prev.textContent="‹ Newer dates";next.textContent="Older dates ›";prev.disabled=page===0;next.disabled=(page+1)*daysPerPage>=filtered.length;label.textContent="Page "+(page+1)+" of "+Math.ceil(filtered.length/daysPerPage);prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};nav.append(prev,label,next);
  }
- let debounce;search.oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{page=0;load()},250)};type.onchange=()=>{page=0;load()};refresh.onclick=()=>load();load();
+ async function load(){
+  const run=++serial;loading=true;status.textContent="Loading activity…";nav.replaceChildren();
+  try{
+   const rows=[];
+   const name=search.value.trim().replace(/^@/,"");
+   for(let offset=0;;offset+=batchSize){
+    if(!active(run))return;
+    const q=new URLSearchParams({select:"username,delta,balance,note,created_at,id",order:"created_at.desc,id.desc",offset:String(offset),limit:String(batchSize)});
+    if(name)q.set("username","ilike.*"+name.replace(/[\\%_*]/g,c=>"\\"+c)+"*");
+    const res=await fetch(SB_WIN_URL+"/rest/v1/credit_log?"+q,{headers:{apikey:SB_WIN_KEY,Authorization:"Bearer "+SB_WIN_KEY}});
+    if(!res.ok)throw Error("Could not read credit history ("+res.status+")");
+    const batch=await res.json();if(!active(run))return;if(!Array.isArray(batch))throw Error("Invalid credit history response.");
+    rows.push(...batch);if(batch.length<batchSize)break;
+   }
+   groups=creditActivityGroups(rows);loading=false;draw();
+  }catch(e){if(active(run)){loading=false;groups=[];content.replaceChildren();status.textContent=e.message;}}
+ }
+ let debounce;search.oninput=()=>{clearTimeout(debounce);++serial;loading=true;debounce=setTimeout(()=>{page=0;load()},250)};type.onchange=()=>{page=0;draw()};refresh.onclick=()=>{clearTimeout(debounce);load()};load();
 }
 async function renderCredit() {
   const host = $("boards");
