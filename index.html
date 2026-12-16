@@ -95,6 +95,35 @@
 .history-winner-editor .history-winner-save:not(:disabled){background:#d2ae62;color:#101c2c;border-color:#f4d88b;font-weight:700}
 .history-winner-editor [role=status]{font-size:12px;color:#ffc49a;overflow-wrap:anywhere;margin-bottom:0}
 </style>
+<style>
+
+/* Inventory: permanent, editable item tiles, not a collapsed table. */
+.inv-stock-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+.inv-stock-layout .invright{position:static;min-width:0}
+.inv-stock-grid{grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:9px;margin:8px 0}
+.inv-stock-tile{padding:10px;gap:7px;cursor:default;min-width:0;transform:none}
+.inv-stock-tile:hover{transform:none;border-color:#7BAFD4;box-shadow:0 0 15px #7BAFD433}
+.inv-stock-open{display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;width:100%;min-width:0;min-height:85px;background:none;border:0;padding:5px 2px;cursor:pointer;color:#eff6ff}
+.inv-stock-open:hover,.inv-stock-open:focus-visible{outline:2px solid #7BAFD4;border-radius:7px}
+.inv-stock-icon .invglyph{width:44px;height:44px}
+.inv-stock-open .invcardname{line-height:1.2;font-size:13px;overflow-wrap:anywhere}
+.inv-stock-facts{display:flex;align-items:center;justify-content:space-between;gap:5px;border-top:1px solid #7bafd42f;padding-top:6px}
+.inv-stock-count,.inv-stock-cost{display:flex;flex-direction:column;gap:2px}
+.inv-stock-count small,.inv-stock-cost small{font-size:9px;color:#b7cce3;letter-spacing:.03em}
+.inv-stock-qty{font-size:23px;line-height:1;color:#eacd81;font-variant-numeric:tabular-nums}
+.inv-stock-cost{text-align:right;font-size:11px}
+.inv-stock-controls{display:grid;grid-template-columns:30px 30px 1fr;gap:4px;margin-top:auto}
+.inv-stock-controls button{padding:6px 2px;font-size:11px;min-width:0}
+.inv-stock-pick[aria-pressed=true]{color:#091422;background:#efca79;border-color:#efca79}
+.inv-stock-editor label{display:block;text-align:left;font-size:12px;margin-bottom:10px;color:#dceaff}
+.inv-stock-editor label input{margin-top:4px}
+.inv-stock-editor-caption{margin:0 0 14px;color:#efca79;overflow-wrap:anywhere}
+.inv-stock-editor .inv-stock-delete{color:#ffb1b1;margin-left:auto}
+.inv-stock-editor [role=status]{font-size:12px;color:#ffc49a;overflow-wrap:anywhere}
+.inv-stock-layout .creditform{margin-bottom:8px}
+@media(max-width:480px){.inv-stock-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.inv-stock-tile{padding:7px}.inv-stock-controls{grid-template-columns:25px 25px 1fr}.inv-stock-qty{font-size:20px}}
+
+</style>
 </head>
 <body>
 
@@ -287,7 +316,7 @@
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=history-winners-1"></script>
+<script src="app.js?v=inventory-icons-1"></script>
 
 <script>
 (function () {
