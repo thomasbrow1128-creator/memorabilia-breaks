@@ -1472,392 +1472,193 @@ async function resetGiveaway() {
    neighbouring wedges never repeat, which is what stops a busy wheel
    reading as one muddy disc. */
 const WHEEL_COLOURS = [
-  "#1d3f7a", "#8a1f6d", "#c9a227", "#17707d",
-  "#5a2a8f", "#a8412c", "#2f6fa8", "#b8860b",
-  "#3f2a6e", "#1f6b4a", "#9b1c4a", "#276bb5",
-  "#7a4a12", "#2a4f8a", "#6d2b7a", "#0f6f7a"
+  "#174e86", "#237eb7", "#172c52", "#a47a30", "#385fb0",
+  "#276a98", "#353e7e", "#7e5524", "#1e779d", "#28466c",
+  "#b18c40", "#1d3760"
 ];
 
 function buildGiveawayWheel() {
+  const TAU = Math.PI * 2, SIZE = 560, R = SIZE / 2;
   const wrap = document.createElement("div");
   wrap.className = "wheelwrap";
-
   const holder = document.createElement("div");
   holder.className = "wheelholder";
-
   const canvas = document.createElement("canvas");
-  canvas.width = 560;
-  canvas.height = 560;
+  /* High-DPI artwork is painted once, not once per animation frame. */
+  const pixelRatio = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+  canvas.width = canvas.height = Math.round(SIZE * pixelRatio);
   canvas.className = "wheelcanvas";
-  canvas.setAttribute("aria-label", "Giveaway spin wheel");
+  canvas.setAttribute("aria-label", "Weighted giveaway wheel");
   holder.appendChild(canvas);
 
   const pointer = document.createElement("div");
   pointer.className = "wheelpointer";
+  pointer.setAttribute("aria-hidden", "true");
   holder.appendChild(pointer);
 
-  /* The same real TKS logo used in the header and broadcast backdrop.
-     The permanent label keeps the centre button clear even if the image
-     fails to load. */
   const hub = document.createElement("button");
-  hub.type = "button";
-  hub.className = "wheelhub";
+  hub.type = "button"; hub.className = "wheelhub";
   hub.title = "Spin the wheel to pick a winner";
   hub.setAttribute("aria-label", "Spin the giveaway wheel");
-
   const hubImg = document.createElement("img");
-  hubImg.className = "wheelhubimg";
-  hubImg.alt = "";
-  hubImg.src = "logo.png";
-  hubImg.draggable = false;
-  hubImg.addEventListener("error", function () { hubImg.remove(); });
-  hub.appendChild(hubImg);
-
+  hubImg.className = "wheelhubimg"; hubImg.alt = ""; hubImg.src = "logo.png";
+  hubImg.draggable = false; hubImg.addEventListener("error", () => hubImg.remove());
   const word = document.createElement("span");
-  word.className = "wheelhubword";
-  word.textContent = "SPIN";
-  hub.appendChild(word);
-  holder.appendChild(hub);
-
-  wrap.appendChild(holder);
-
+  word.className = "wheelhubword"; word.textContent = "SPIN";
+  hub.append(hubImg, word); holder.append(hub); wrap.append(holder);
   const result = document.createElement("div");
-  result.className = "wheelresult";
+  result.className = "wheelresult"; result.setAttribute("role","status");
   result.textContent = "Press SPIN to draw a winner.";
-  wrap.appendChild(result);
+  wrap.append(result);
 
   const ctx = canvas.getContext("2d");
-  let angle = 0;          /* where the wheel currently sits, in radians */
-  let spinning = false;
+  const scale = canvas.width / SIZE;
+  let angle = 0, spinning = false, current = [], signature = "", pendingRefresh = false;
+  const normalize = a => ((a % TAU) + TAU) % TAU;
 
-  /* The wedges, one per entry, in a stable order so the wheel does not
-     reshuffle between draws. */
-  function wedges() {
-    const drawn = giveawayDraw();
-    const n = drawn.length;
-    if (!n) return [];
-    const step = (Math.PI * 2) / n;
-    return drawn.map(function (who, i) {
-      return {
-        name: who,
-        start: i * step,
-        end: (i + 1) * step,
-        colour: WHEEL_COLOURS[i % WHEEL_COLOURS.length]
-      };
+  /* Adjacent entries for one username share a continuous sector.
+     Each entry still occupies exactly 1/N of the wheel. */
+  function sectors() {
+    const people = giveawayEntries();
+    const total = people.reduce((sum,p)=>sum+p.count,0);
+    if (!total) return [];
+    let first=0;
+    return people.map((p,i)=>{
+      const start=TAU*first/total;
+      first+=p.count;
+      return { name:p.name, count:p.count, start, end:TAU*first/total, colour:WHEEL_COLOURS[i%WHEEL_COLOURS.length] };
     });
   }
-
-  function draw() {
-    const w = canvas.width;
-    const r = w / 2;
-    const list = wedges();
-
-    ctx.clearRect(0, 0, w, w);
-
-    /* a rim of deep space behind everything, so the gold ring sits on it */
-    ctx.beginPath();
-    ctx.arc(r, r, r - 2, 0, Math.PI * 2);
-    ctx.fillStyle = "#0a1024";
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(r, r, r - 6, 0, Math.PI * 2);
-    ctx.fillStyle = "#0a1f3a";
-    ctx.fill();
-
-    if (!list.length) {
-      ctx.fillStyle = "#8ea9c4";
-      ctx.font = "600 20px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("No entries yet", r, r);
-      return;
-    }
-
-    list.forEach(function (seg) {
-      ctx.beginPath();
-      ctx.moveTo(r, r);
-      ctx.arc(r, r, r - 10, seg.start + angle, seg.end + angle);
-      ctx.closePath();
-      ctx.fillStyle = seg.colour;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,.42)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    });
-
-    /* ---------- THE NAMES, ON EVERY WEDGE ----------
-
-       THE MIDDLE SMEAR. Names used to be written radially when they did
-       not fit their slice - turned outward and run from the hub to the
-       rim. On a busy wheel several long names did that at once and all
-       of them crossed the centre, stacking into an unreadable white
-       block in the middle of the wheel.
-
-       NOTHING IS DRAWN THROUGH THE CENTRE NOW. Every label lies ALONG
-       its own wedge, at a radius where the slice is wide enough to hold
-       it:
-         - a wide slice keeps a full-size name out near the rim;
-         - a narrow one steps the name outward, where the slice is wider;
-         - the font shrinks to fit, with a 7px floor;
-         - and a name too long even then is trimmed with an ellipsis.
-
-       A label never starts inside r*0.42, so the hub stays clear. */
-    list.forEach(function (seg) {
-      const share = seg.end - seg.start;          /* slice width, radians */
-      const mid = (seg.start + seg.end) / 2 + angle;
-
-      /* how far out the name has to sit for its slice to be wide enough */
-      const need = 22;                            /* px of height a line wants */
-      let radius = Math.min(r - 16, Math.max(r * 0.46, need / share));
-
-      /* the font follows the room available at that radius */
-      let size = Math.max(7, Math.min(16, Math.round(share * radius / 0.72)));
-      ctx.save();
-      ctx.translate(r, r);
-      ctx.rotate(mid);
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-
-      let label = seg.name;
-      let font = "700 " + size + "px Inter, system-ui, sans-serif";
-      ctx.font = font;
-
-      let width = ctx.measureText(label).width;
-      const room = radius - r * 0.42;             /* usable run of the label */
-
-      if (width > room) {
-        /* trim the name, never move it inward */
-        let cut = label.length;
-        while (cut > 3 && ctx.measureText(label.slice(0, cut) + "\u2026").width > room) cut--;
-        label = label.slice(0, cut) + "\u2026";
-        width = ctx.measureText(label).width;
+  function ring(radius, width, colour){
+    ctx.beginPath();ctx.arc(R,R,radius,0,TAU);ctx.lineWidth=width;ctx.strokeStyle=colour;ctx.stroke();
+  }
+  function drawArtwork(list, winner) {
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.clearRect(0,0,SIZE,SIZE);
+    ctx.beginPath();ctx.arc(R,R,R-3,0,TAU);ctx.fillStyle="#081527";ctx.fill();
+    if (list.length) {
+      for(const seg of list) {
+        ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-17,seg.start,seg.end);ctx.closePath();
+        ctx.fillStyle=seg.colour;ctx.fill();
       }
+      /* Depth and contrast, composed once inside the face. */
+      const shade=ctx.createRadialGradient(R,R,55,R,R,R-17);
+      shade.addColorStop(0,"rgba(1,8,20,.76)");shade.addColorStop(.38,"rgba(3,14,35,.26)");
+      shade.addColorStop(.70,"rgba(0,5,20,.04)");shade.addColorStop(1,"rgba(1,9,24,.23)");
+      ctx.beginPath();ctx.arc(R,R,R-17,0,TAU);ctx.fillStyle=shade;ctx.fill();
 
-      /* a soft dark shadow so the name reads on any wedge colour */
-      ctx.fillStyle = "rgba(0,0,0,.55)";
-      ctx.fillText(label, radius + 1, 1);
-      ctx.fillStyle = "#fdf6df";
-      ctx.fillText(label, radius, 0);
-
-      ctx.restore();
-    });
-
-    /* ---------- THE RIM ----------
-
-       Two bands: a wide gold outer ring with a soft glow behind it, and
-       a thin bright inner line. That is the gold metal from the TKS mark,
-       and it is what makes the wheel read as part of the site rather than
-       a flat chart wheel. */
-    ctx.save();
-    ctx.shadowColor = "rgba(255,205,90,.55)";
-    ctx.shadowBlur = 26;
-
-    ctx.beginPath();
-    ctx.arc(r, r, r - 5, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(120,80,255,.35)";
-    ctx.lineWidth = 16;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(r, r, r - 8, 0, Math.PI * 2);
-    const rim = ctx.createLinearGradient(0, 0, 0, w);
-    rim.addColorStop(0, "#fff3c4");
-    rim.addColorStop(0.42, "#e8bf5c");
-    rim.addColorStop(1, "#8a6410");
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 10;
-    ctx.stroke();
-    ctx.restore();
-
-    /* a thin neon line inside the gold, so the wedges sit in a lit ring */
-    ctx.beginPath();
-    ctx.arc(r, r, r - 15, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(63,208,255,.5)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    /* ---------- THE GLASS DOME ----------
-
-       A soft highlight across the top half, so the wheel looks lit from
-       above rather than painted flat. */
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(r, r, r - 17, 0, Math.PI * 2);
-    ctx.clip();
-    const dome = ctx.createLinearGradient(0, 0, 0, w);
-    dome.addColorStop(0, "rgba(255,255,255,.20)");
-    dome.addColorStop(0.45, "rgba(255,255,255,.05)");
-    dome.addColorStop(1, "rgba(0,0,0,.28)");
-    ctx.fillStyle = dome;
-    ctx.fillRect(0, 0, w, w);
-    ctx.restore();
-
-    /* ---------- THE POINTER ----------
-
-       IT SITS AT THE TOP, because that is where the winner is READ.
-
-       windowAt() resolves the winning wedge from the angle at 12 o'clock
-       (-90 degrees). The arrow was drawn at 3 o'clock, so it appeared to
-       mark a different slot from the one the code chose. Point and result
-       disagreed on screen even though the maths was right.
-
-       A gold arrow hangs at the top, its POINT aimed DOWN into the rim.
-       The point is the marker - there is no dot, because a marker that is
-       not the point is what confuses people.
-
-       Drawn after the rim and the dome, so nothing covers it, and it does
-       not rotate: it marks the fixed slot the wheel stops under. */
-    /* ---------- WHERE THE ARROW LIVES ----------
-
-       r is the CENTRE of the canvas, not the rim. The old constants
-       added to r, which put the point a third of the way INTO the wheel
-       and the body across the middle - so it read as a marker sitting
-       on the hub, not a pointer at the rim.
-
-       The rim is the TOP EDGE of the canvas, at y near 0. The point now
-       lands a hair below that line, so it visibly touches the edge it
-       marks, and the whole body sits ABOVE the wheel in the empty band
-       at the top. Nothing overlaps the face. */
-    const rimY  = 2;                 /* the gold rim, top of the canvas */
-    const tipY  = rimY + 4;          /* the point, touching the rim */
-    const backY = rimY - 44;         /* the body, above the wheel */
-    const halfW = 26;                /* half the width of the arrow */
-
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,.8)";
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 5;
-
-    ctx.beginPath();
-    ctx.moveTo(r, tipY);                        /* the point, at the rim */
-    ctx.lineTo(r - halfW, backY);               /* left back corner */
-    ctx.lineTo(r - 13, backY + 12);
-    ctx.lineTo(r + 13, backY + 12);             /* the tail notch */
-    ctx.lineTo(r + halfW, backY);               /* right back corner */
-    ctx.closePath();
-
-    const ag = ctx.createLinearGradient(r - halfW, backY, r + halfW, backY);
-    ag.addColorStop(0, "#8a6410");
-    ag.addColorStop(0.32, "#ffe89a");
-    ag.addColorStop(0.64, "#e8bf5c");
-    ag.addColorStop(1, "#a3760a");
-    ctx.fillStyle = ag;
-    ctx.fill();
-    ctx.restore();
-
-    /* a bright edge, so the shape reads against the gold rim */
-    ctx.beginPath();
-    ctx.moveTo(r, tipY);
-    ctx.lineTo(r - halfW, backY);
-    ctx.lineTo(r - 13, backY + 12);
-    ctx.lineTo(r + 13, backY + 12);
-    ctx.lineTo(r + halfW, backY);
-    ctx.closePath();
-    ctx.strokeStyle = "rgba(255,248,215,.95)";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  }
-
-  /* Which wedge is under the pointer, given where the wheel is now.
-
-     The pointer is at the top, which is -90 degrees from zero. */
-  function winnerAt(a) {
-    const list = wedges();
-    if (!list.length) return null;
-    const TAU = Math.PI * 2;
-    /* normalise the pointer angle into the wheel's own co-ordinates */
-    let p = (-Math.PI / 2 - a) % TAU;
-    if (p < 0) p += TAU;
-    for (let i = 0; i < list.length; i++) {
-      const seg = list[i];
-      if (p >= seg.start && p < seg.end) return seg.name;
+      for(const seg of list) {
+        ctx.beginPath();
+        ctx.moveTo(R+Math.cos(seg.start)*86,R+Math.sin(seg.start)*86);
+        ctx.lineTo(R+Math.cos(seg.start)*(R-17),R+Math.sin(seg.start)*(R-17));
+        ctx.lineWidth=.85;ctx.strokeStyle="rgba(3,12,28,.68)";ctx.stroke();
+      }
+      /* Tiny sectors remain visible, but do not get unreadable overlapping text.
+         Wider sectors carry a radial username; the result card always names the winner. */
+      for(const seg of list) {
+        const share=seg.end-seg.start, mid=(seg.start+seg.end)/2;
+        const outer=R-31;
+        const size=Math.min(16,Math.floor(share*outer*.76));
+        if(size<8) continue;
+        const inner=Math.max(111, Math.min(outer-22, size/(share*.80)));
+        const room=outer-inner;
+        ctx.save();ctx.translate(R,R);ctx.rotate(mid);
+        const left=Math.cos(mid)<0;
+        ctx.font="700 "+size+"px system-ui,sans-serif";
+        ctx.textAlign=left?"left":"right";ctx.textBaseline="middle";
+        let label=seg.name;
+        if(ctx.measureText(label).width>room){
+          while(label.length>1&&ctx.measureText(label+"…").width>room)label=label.slice(0,-1);
+          label+="…";
+        }
+        if(left)ctx.rotate(Math.PI);
+        const x=left?-outer:outer;
+        ctx.fillStyle="#010811cc";ctx.fillText(label,x+1,1);
+        ctx.fillStyle="#f2f7ff";ctx.fillText(label,x,0);
+        ctx.restore();
+      }
+      if(winner) {
+        ctx.beginPath();ctx.arc(R,R,R-19,winner.start,winner.end);
+        ctx.strokeStyle="#ffe2a1";ctx.lineWidth=6;ctx.stroke();
+      }
+    } else {
+      ctx.font="700 15px system-ui,sans-serif";ctx.fillStyle="#a9bddc";
+      ctx.textAlign="center";ctx.fillText("NO ENTRIES YET",R,R+125);
     }
-    return list[list.length - 1].name;
+    ring(R-17,2,"#a1d8ffad");
+    ring(R-25,1,"#d4e8ff32");
+    ring(105,1,"#a8d8ff40");
+    ring(97,2,"#d6b568aa");
+    /* Fine indexes on the outer edge preserve the crisp broadcast style. */
+    for(let i=0;i<72;i++){
+      const a=i*TAU/72, inner=R-(i%6===0?13:10), outer=R-6;
+      ctx.beginPath();ctx.moveTo(R+Math.cos(a)*inner,R+Math.sin(a)*inner);
+      ctx.lineTo(R+Math.cos(a)*outer,R+Math.sin(a)*outer);
+      ctx.lineWidth=i%6===0?2:1;ctx.strokeStyle=i%6===0?"#f5d899":"#7bafd483";ctx.stroke();
+    }
   }
-
+  function refresh() {
+    if(spinning){pendingRefresh=true;return;}
+    const next=sectors(), stamp=JSON.stringify(next.map(s=>[s.name,s.count]));
+    if(stamp===signature)return;
+    signature=stamp;current=next;drawArtwork(current,null);
+    canvas.style.transform="rotate("+angle+"rad)";
+  }
+  function sectorAt(list,a) {
+    const at=normalize(-Math.PI/2-a);
+    return list.find(s=>at>=s.start&&at<s.end)||list[list.length-1];
+  }
   function spin() {
-    if (spinning) return;
-    const list = wedges();
-    if (!list.length) {
-      result.textContent = "Nobody is in the draw yet.";
+    if(spinning)return;
+    refresh();
+    if(!current.length){result.textContent="Nobody is in the draw yet.";return;}
+    /* Freeze the exact draw snapshot and its image throughout this spin. */
+    const snapshot=current.slice();
+    const from=angle, to=from+5*TAU+Math.random()*TAU;
+    const duration=5600;
+    spinning=true;pendingRefresh=false;hub.disabled=true;word.textContent="SPINNING";
+    holder.classList.add("spinning");holder.classList.remove("wheel-won");
+    result.classList.remove("won");result.textContent="Spinning…";
+    drawArtwork(snapshot,null);
+    const reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let done=false;
+    function finish(animation) {
+      if(done)return;done=true;
+      angle=normalize(to);
+      canvas.style.transform="rotate("+angle+"rad)";
+      if(animation)animation.cancel();
+      const chosen=sectorAt(snapshot,angle);
+      drawArtwork(snapshot,chosen);
+      const bold=document.createElement("b");bold.textContent=chosen.name;
+      result.replaceChildren(document.createTextNode("Winner: "),bold,document.createTextNode(" · "+chosen.count+(chosen.count===1?" entry":" entries")));
+      result.classList.add("won");holder.classList.remove("spinning");holder.classList.add("wheel-won");
+      spinning=false;hub.disabled=false;word.textContent="SPIN";
+      /* If the entry list changed remotely, apply it before the next draw,
+         not during the animation or on top of the announced winner. */
+      if(pendingRefresh){signature="";pendingRefresh=false;}
+    }
+    if(reduced){finish();return;}
+    if(typeof canvas.animate==="function") {
+      const animation=canvas.animate(
+        [{transform:"rotate("+from+"rad)"},{transform:"rotate("+to+"rad)"}],
+        {duration,easing:"cubic-bezier(.18,.03,.17,1)",fill:"forwards"}
+      );
+      animation.onfinish=()=>finish(animation);
       return;
     }
-
-    spinning = true;
-    hub.disabled = true;
-    holder.classList.add("spinning");
-    result.textContent = "Spinning...";
-    result.classList.remove("won");
-
-    const TAU = Math.PI * 2;
-
-    /* ---------- ONE CLEAN SPIN ----------
-
-       A single ease-out and nothing else: the wheel starts quickly, slows
-       the whole way down, and stops. No wobble, no overshoot, no bounce.
-
-       The wobble and the bounce were removed on purpose. Both moved the
-       angle AFTER the spin had landed, so the wheel could settle on one
-       wedge and then report a different one, and the bounce kept it
-       turning for another third of a second after the name was read.
-
-       So: sampled easing, four fixed turns, about four seconds. The
-       angle the animation ends at is the angle the winner is read from,
-       exactly. */
-    const turns = 4;
-    const land = Math.random() * TAU;
-    const from = angle;
-    const to = from + turns * TAU + land;
-
-    const howLong = 4200;
-    const started = performance.now();
-
-    function frame(now) {
-      const t = Math.min((now - started) / howLong, 1);
-
-      /* cubic ease-out: quick off the mark, long slow settle */
-      const e = 1 - Math.pow(1 - t, 3);
-
-      angle = from + (to - from) * e;
-      draw();
-
-      /* the rim brightens as it slows, then goes dark when it stops */
-      holder.style.setProperty("--spin-glow", String(1 - e));
-
-      if (t < 1) {
-        requestAnimationFrame(frame);
-        return;
-      }
-
-      /* the angle the wheel stopped at IS the angle that gets read */
-      angle = to % TAU;
-      holder.classList.remove("spinning");
-      draw();
-      announce(angle, list);
+    /* Older browsers fall back to transform-only animation, never canvas repaint. */
+    let started;
+    function frame(now){
+      if(started===undefined)started=now;
+      const t=Math.max(0,Math.min(1,(now-started)/duration));
+      const ease=t*t*(3-2*t);
+      canvas.style.transform="rotate("+(from+(to-from)*ease)+"rad)";
+      if(t<1)requestAnimationFrame(frame);else finish();
     }
-
-    function announce(a, list) {
-      const who = winnerAt(a);
-      const held = list.filter(function (s) { return s.name === who; }).length;
-      result.innerHTML = "Winner: <b>" + who + "</b>" +
-        (held > 1 ? " (" + held + " entries)" : " (1 entry)");
-      result.classList.add("won");
-      spinning = false;
-      hub.disabled = false;
-      holder.style.setProperty("--spin-glow", "0");
-    }
-
     requestAnimationFrame(frame);
   }
-
-  hub.addEventListener("click", spin);
-  canvas.addEventListener("click", spin);
-
-  /* draw once now, and again whenever the board is redrawn */
-  draw();
-  wrap.refreshWheel = draw;
-  return wrap;
+  hub.addEventListener("click",spin);canvas.addEventListener("click",spin);
+  refresh();wrap.refreshWheel=refresh;return wrap;
 }
 
 function renderBoards() {
