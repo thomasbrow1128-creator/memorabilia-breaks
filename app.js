@@ -1231,192 +1231,143 @@ function giveawayDraw() {
   return out;
 }
 
-/* One giveaway tile: a name, and a Remove button on the manual ones.
-
-   `manualId` is the row id when this entry was typed by hand, so it can
-   be taken back out. An entry earned from Teams or Pairs has no id of
-   its own - it disappears when the name comes off that board - so it
-   gets no Remove button. */
-function buildGiveawayTile(person) {
-  const name = person.name;
-  const tile = document.createElement("div");
-  tile.className = "tile givetile";
-  tile.dataset.target = "giveaway:" + name;
-  tile.dataset.search = String(name).toLowerCase();
-
-  const badge = document.createElement("span");
-  badge.className = "badge";
-  badge.textContent = person.index + 1;
-  tile.appendChild(badge);
-
-  const eb = document.createElement("div");
-  eb.className = "eb";
-  eb.style.background = "#2b303c";
-  const initials = document.createElement("span");
-  initials.className = "initials";
-  initials.textContent = String(name).slice(0, 2).toUpperCase();
-  eb.appendChild(initials);
-
-  /* how many entries they hold, big and gold, right on the emblem */
-  const count = document.createElement("span");
-  count.className = "givcount";
-  count.textContent = person.count;
-  count.title = person.count + (person.count === 1 ? " entry" : " entries") + " in the draw";
-  eb.appendChild(count);
-  tile.appendChild(eb);
-
-  const buyer = document.createElement("div");
-  buyer.className = "buyer";
-  const buylbl = document.createElement("span");
-  buylbl.className = "buylbl";
-  buylbl.textContent = person.count === 1 ? "1 entry" : person.count + " entries";
-  buyer.appendChild(buylbl);
-  const names = document.createElement("span");
-  names.className = "buynames";
-  const line = document.createElement("span");
-  line.className = "buyname";
-  line.textContent = name;
-  names.appendChild(line);
-  buyer.appendChild(names);
-
-  /* where the entries came from, in plain words */
-  const bits = [];
-  if (person.teams) bits.push(person.teams + " team");
-  if (person.pairs) bits.push(person.pairs + (person.pairs === 1 ? " pair" : " pairs"));
-  if (person.manual) bits.push(person.manual + " added");
-  if (bits.length) {
-    const from = document.createElement("span");
-    from.className = "givfrom";
-    from.textContent = bits.join(" + ");
-    buyer.appendChild(from);
+/* A searchable, paged entry list; all stored entries still feed the wheel. */
+function buildGiveawayDashboard() {
+  const root = document.createElement("section");
+  root.className = "giveaway-dashboard";
+  const wheel = buildGiveawayWheel();
+  const wheelPanel = document.createElement("div");
+  wheelPanel.className = "gw-wheel-panel";
+  wheelPanel.append(wheel);
+  const panel = document.createElement("section");
+  panel.className = "gw-people-panel";
+  panel.setAttribute("aria-label", "Giveaway customers");
+  const heading = document.createElement("div");
+  heading.className = "gw-list-heading";
+  const title = document.createElement("h3"); title.textContent = "Customer entries";
+  const totals = document.createElement("span"); totals.className = "gw-totals";
+  heading.append(title, totals);
+  const search = document.createElement("input");
+  search.type = "search"; search.placeholder = "Search customer username…";
+  search.setAttribute("aria-label", "Search giveaway customers");
+  search.autocomplete = "off"; search.spellcheck = false; search.className = "gw-search";
+  const form = document.createElement("form"); form.className = "gw-manual-form";
+  const who = document.createElement("input"); who.type = "text"; who.placeholder = "Select or type username";
+  who.setAttribute("aria-label", "Username for manual entries"); who.required = true; who.autocomplete = "off";
+  const qty = document.createElement("input"); qty.type = "number"; qty.value = "1"; qty.min = "1"; qty.max = "50"; qty.step = "1";
+  qty.setAttribute("aria-label", "Number of manual entries"); qty.required = true;
+  const add = document.createElement("button"); add.type = "submit"; add.className = "gw-add"; add.textContent = "Add entries";
+  const formTitle = document.createElement("label"); formTitle.className = "gw-form-title"; formTitle.textContent = "Manual entries";
+  const formFields = document.createElement("div"); formFields.className = "gw-form-fields";
+  formFields.append(who, qty, add); form.append(formTitle, formFields);
+  const status = document.createElement("div"); status.className = "gw-status"; status.setAttribute("role", "status");
+  const table = document.createElement("div"); table.className = "gw-list";
+  const nav = document.createElement("div"); nav.className = "gw-pagination";
+  const prev = document.createElement("button"); prev.type = "button"; prev.textContent = "‹ Previous";
+  const next = document.createElement("button"); next.type = "button"; next.textContent = "Next ›";
+  const pageLabel = document.createElement("span"); pageLabel.setAttribute("aria-live","polite");
+  nav.append(prev, pageLabel, next);
+  panel.append(heading, search, form, status, table, nav);
+  root.append(wheelPanel, panel);
+  let page = 0, busy = false, selected = "", signature = "", wheelSignature = "";
+  const pageSize = 7;
+  function knownPeople(people, query) {
+    if (!query) return people;
+    const byKey = new Map(people.map(p=>[p.key,p]));
+    const addName = raw => {
+      const key = personKey(raw), name = personName(raw);
+      if (key && !byKey.has(key)) byKey.set(key,{key,name,count:0,manual:0,earned:0});
+    };
+    entries.forEach(e=>addName(e.username));
+    if (typeof winners !== "undefined" && Array.isArray(winners)) winners.forEach(w=>addName(w.username));
+    return [...byKey.values()];
   }
-
-  /* ---------- THE ENTRY CONTROLS ----------
-
-     Adjust this person's entry count by hand, right on their box: one
-     more, or one back. This is the giveaway side only - it writes and
-     removes rows with source "manual", so it never disturbs an entry
-     earned on Teams or Pairs.
-
-     These sit on the giveaway tile because this is the giveaway board.
-     The credit controls are NOT here - credit is its own manual tab
-     and has nothing to do with the draw. */
-  const adjust = document.createElement("div");
-  adjust.className = "gwadjust";
-
-  const amount = document.createElement("input");
-  amount.type = "number";
-  amount.step = "1";
-  amount.min = "1";
-  amount.value = "1";
-  amount.className = "gwamt";
-  amount.inputMode = "numeric";
-  amount.title = "How many entries to add or take away";
-  amount.addEventListener("click", function (ev) { ev.stopPropagation(); });
-  adjust.appendChild(amount);
-
-  async function move(sign) {
-    const n = Math.abs(parseInt(amount.value, 10)) || 1;
-    $("saved").textContent = (sign > 0 ? "Adding " : "Taking away ") +
-      n + (n === 1 ? " entry" : " entries") + "...";
-    try {
-      if (sign > 0) await gwAdjustPlus(name, n);
-      else await gwAdjustMinus(name, n);
-      gwRedraw();
-      $("saved").textContent = name + " now holds " + gwCountFor(name) +
-        (gwCountFor(name) === 1 ? " entry" : " entries") + ".";
-    } catch (err) { $("saved").textContent = err.message; }
+  function setBusy(value) {
+    busy = value;
+    add.disabled = value; who.disabled = value; qty.disabled = value;
+    table.querySelectorAll("button").forEach(b=>b.disabled=value);
   }
-
-  const minus = document.createElement("button");
-  minus.type = "button";
-  minus.className = "gwbtn minus";
-  minus.textContent = "\u2212";
-  minus.title = "Take entries away from " + name;
-  minus.addEventListener("click", function (ev) {
-    ev.stopPropagation(); ev.preventDefault(); move(-1);
-  });
-  adjust.appendChild(minus);
-
-  const more = document.createElement("button");
-  more.type = "button";
-  more.className = "gwbtn plus";
-  more.textContent = "+";
-  more.title = "Add entries for " + name;
-  more.addEventListener("click", function (ev) {
-    ev.stopPropagation(); ev.preventDefault(); move(1);
-  });
-  adjust.appendChild(more);
-
-  buyer.appendChild(adjust);
-
-  tile.appendChild(buyer);
-
-  /* NO PER-ENTRY REMOVE.
-
-     Each giveaway tile used to carry a Remove button for hand-typed
-     entries. That is now gone on purpose: Reset Giveaway is the one and
-     only thing that takes an entry out of the draw, so nobody can trim
-     the draw one tile at a time by mistake. The count and the source
-     line stay, so you can still see what each person holds. */
-
-  return tile;
-}
-
-/* The bar at the foot of the giveaway board: type a name, press +, and
-   that person gets one extra entry in the draw.
-
-   Hand-typed entries are stored as ordinary rows so they survive a
-   reload and reach every device, under a target that names this board
-   and nothing else. They add to whatever the person already earned on
-   Teams and Pairs. */
-function buildGiveawayAddBar() {
-  const bar = document.createElement("form");
-  bar.className = "givadd";
-
-  const label = document.createElement("span");
-  label.className = "givaddlbl";
-  label.textContent = "Add an entry by hand";
-  bar.appendChild(label);
-
-  const input = document.createElement("input");
-  input.type = "text";
-  input.placeholder = "username";
-  input.setAttribute("aria-label", "Name to add to the giveaway");
-  input.autocomplete = "off";
-  input.spellcheck = false;
-  bar.appendChild(input);
-
-  const btn = document.createElement("button");
-  btn.type = "submit";
-  btn.textContent = "+";
-  btn.title = "Add one giveaway entry for this name";
-  bar.appendChild(btn);
-
-  bar.addEventListener("submit", async function (ev) {
-    ev.preventDefault();
-    const name = buyerOnly(input.value);
-    const note = $("saved");
-
-    if (!name) { input.focus(); return; }
-
-    note.textContent = "Adding...";
-    try {
-      await gwAdd(name, "manual");
-    } catch (err) {
-      note.textContent = "Could not add that entry: " + err.message;
-      return;
+  function selectPerson(p) {
+    selected = p.key; who.value = p.name; qty.focus(); qty.select();
+    table.querySelectorAll(".gw-person").forEach(row=>row.classList.toggle("selected",row.dataset.key===selected));
+    status.textContent = p.name + " · " + p.count + " current " + (p.count===1?"entry":"entries");
+  }
+  function paint(force) {
+    const people = giveawayEntries();
+    const count = people.reduce((sum,p)=>sum+p.count,0);
+    totals.textContent = count + " entries · " + people.length + " people";
+    $("boardSub").textContent = count ? count + " entries across " + people.length + " customers" : "No entries yet.";
+    $("count").textContent = people.length + " customers";
+    const query = personKey(search.value);
+    const found = knownPeople(people,query).filter(p=>!query || p.key.includes(query));
+    if(query) found.sort((a,b)=>Number(b.key===query)-Number(a.key===query) || Number(b.key.startsWith(query))-Number(a.key.startsWith(query)) || b.count-a.count || a.name.localeCompare(b.name));
+    const pages = Math.max(1,Math.ceil(found.length/pageSize));
+    page = Math.max(0,Math.min(page,pages-1));
+    const slice = found.slice(page*pageSize,(page+1)*pageSize);
+    const stamp = JSON.stringify([query,page,found.length,slice.map(p=>[p.key,p.name,p.count,p.manual]),selected]);
+    if(!force && stamp===signature) return;
+    signature=stamp;
+    table.replaceChildren();
+    if (!found.length) {
+      const empty=document.createElement("p"); empty.className="gw-empty";
+      empty.textContent=query?"No matching customers. Type the username in Manual entries to add someone new.":"No giveaway entries yet. Add a username to get started.";
+      table.append(empty);
     }
-
-    input.value = "";
-    renderBoards();
-    renderEntries();
-    if (typeof renderWinners === "function") renderWinners();
-    note.textContent = "Added one giveaway entry for @" + name + ".";
-    input.focus();
+    slice.forEach(p=>{
+      const row=document.createElement("div"); row.className="gw-person"+(selected===p.key?" selected":""); row.dataset.key=p.key;
+      const select=document.createElement("button"); select.type="button"; select.className="gw-person-name"; select.setAttribute("aria-label","Select "+p.name+" for manual entries");
+      const icon=document.createElement("span"); icon.className="gw-avatar"; icon.textContent=p.name.slice(0,2).toUpperCase();
+      const details=document.createElement("span"); details.className="gw-person-details";
+      const name=document.createElement("strong"); name.textContent=p.name;
+      const breakdown=document.createElement("small"); breakdown.textContent=p.count?p.earned+" earned · "+p.manual+" manual":"Not in this draw";
+      details.append(name,breakdown); select.append(icon,details); select.onclick=()=>selectPerson(p);
+      const badge=document.createElement("span"); badge.className="gw-entry-count"; badge.textContent=p.count; badge.title=p.count+" entries";
+      const plus=document.createElement("button"); plus.type="button"; plus.className="gw-quick-add"; plus.textContent="+"; plus.title="Add one manual entry for "+p.name;
+      plus.setAttribute("aria-label",plus.title); plus.onclick=()=>change(p.name,1);
+      row.append(select,badge,plus);
+      if(p.count){
+        const minus=document.createElement("button"); minus.type="button"; minus.className="gw-quick-minus"; minus.textContent="−"; minus.title="Remove one entry for "+p.name; minus.setAttribute("aria-label",minus.title);
+        minus.onclick=()=>{if(p.manual===0&&!confirm("Remove one earned giveaway entry for "+p.name+"?"))return;change(p.name,-1);};row.append(minus);
+      }else{const filler=document.createElement("span");row.append(filler);}
+      table.append(row);
+    });
+    pageLabel.textContent=found.length? (page*pageSize+1)+"–"+Math.min((page+1)*pageSize,found.length)+" of "+found.length:"0 results";
+    prev.disabled=page===0; next.disabled=page>=pages-1;
+    if(busy)table.querySelectorAll("button").forEach(b=>b.disabled=true);
+  }
+  async function change(name,number){
+    if(busy)return;
+    if(wheel.querySelector(".wheelhub").disabled){status.textContent="Wait until the wheel stops before editing entries.";return;}
+    if(!personKey(name)){status.textContent="Enter a username.";who.focus();return;}
+    setBusy(true);status.textContent=number>0?"Saving manual entries…":"Removing entry…";
+    try{
+      if(number>0)await gwAdjustPlus(name,number);
+      else await gwAdjustMinus(name);
+      const current=giveawayEntries().find(p=>p.key===personKey(name));
+      status.textContent=(number>0?"Added "+number+" for ":"Removed one from ")+personName(name)+" · "+(current?current.count:0)+" total entries.";
+    }catch(err){status.textContent=err.message;}
+    finally{setBusy(false);root.refreshGiveaway(true);refreshBoardCounts();}
+  }
+  form.addEventListener("submit",ev=>{
+    ev.preventDefault();
+    const name=personName(who.value),number=Number(qty.value);
+    if(!name||!Number.isInteger(number)||number<1||number>50)return;
+    change(name,number);
   });
-
-  return bar;
+  who.addEventListener("input",()=>{selected=personKey(who.value);paint(true);});
+  search.addEventListener("input",()=>{page=0;paint(true);});
+  prev.onclick=()=>{page--;paint(true);};
+  next.onclick=()=>{page++;paint(true);};
+  root.refreshGiveaway=function(force){
+    paint(force);
+    const stamp=JSON.stringify(giveawayDraw());
+    if(stamp!==wheelSignature&&!wheel.querySelector(".wheelhub").disabled){
+      wheelSignature=stamp;wheel.refreshWheel();
+    }
+  };
+  root.filterGiveaway=function(q){search.value=q;page=0;paint(true);};
+  root.refreshGiveaway(true);
+  return root;
 }
 
 /* Take every hand-typed entry out of the giveaway.
@@ -1956,23 +1907,7 @@ function renderBoards() {
     grid.setAttribute("aria-label", (b.label || b.id) + " board");
 
     if (b.derived) {
-      /* a generated board: one tile per entry. Entries arrive by
-         themselves from Teams and Pairs, and can also be typed here. */
-      const drawn = giveawayEntries();
-      grid.className = "board board-" + b.size + " givetiles";
-      drawn.forEach(function (person) {
-        grid.appendChild(buildGiveawayTile(person));
-      });
-      if (!drawn.length) {
-        const p = document.createElement("p");
-        p.className = "empty";
-        p.textContent = "Nobody in the draw yet. Names entered on the Teams and Pairs " +
-          "boards appear here by themselves, and you can add one by hand below.";
-        grid.appendChild(p);
-      }
-      host.appendChild(grid);
-      host.appendChild(buildGiveawayWheel());
-      host.appendChild(buildGiveawayAddBar());
+      host.appendChild(buildGiveawayDashboard());
       return;
     } else {
       b.boxes.forEach(function (box) {
@@ -2124,6 +2059,7 @@ function paintBuyerPlate(tile, list) {
 }
 
 function refreshBoards() {
+  if(currentTab==="giveaway"){const dashboard=document.querySelector(".giveaway-dashboard");if(dashboard)dashboard.refreshGiveaway();refreshBoardCounts();return;}
   if(currentTab==="sweet16"){if(typeof sweet16Refresh==="function")sweet16Refresh();return;}
   targetsOnTab(currentTab).forEach(function (t) {
     const tile = tileFor(t.id);
@@ -2924,6 +2860,7 @@ function downloadCsv() {
 }
 
 function applyFilter(q) {
+  if(currentTab==="giveaway"){const dashboard=document.querySelector(".giveaway-dashboard");return;}
   const needle = (q || "").trim().toLowerCase();
   let shown = 0;
   document.querySelectorAll("#boards .tile").forEach(function (el) {
@@ -3239,56 +3176,20 @@ async function creditReadAll() {
 
 /* ONE MORE ENTRY FOR A PERSON */
 async function gwAdjustPlus(name, howMany) {
-  const who = personKey(name);
-  const n = Math.max(1, Math.min(50, parseInt(howMany, 10) || 1));
-  if (!who) throw new Error("No name given.");
-  /* THE NAME WRITTEN IS THE KEY, NOT THE SPELLING.
-
-     This wrote personName(name) - the name as it was typed - while the
-     board groups rows by personKey. So pressing + on "THIN" wrote a row
-     under a spelling the tile then counted separately, and the count
-     looked like it had not moved. Writing the KEY means the new row
-     lands on the same tile that was pressed, every time. */
-  const res = await fetch(SB_GIVEAWAY_URL, {
-    method: "POST",
-    headers: {
-      "apikey": SB_WIN_KEY,
-      "Authorization": "Bearer " + SB_WIN_KEY,
-      "Content-Type": "application/json",
-      "Prefer": "return=representation"
-    },
-    body: JSON.stringify({ username: who, source: "manual" })
+  const who=personKey(name), n=Math.max(1,Math.min(50,parseInt(howMany,10)||1));
+  if(!who)throw new Error("No name given.");
+  const res=await fetch(SB_GIVEAWAY_URL,{
+    method:"POST",
+    headers:{"apikey":SB_WIN_KEY,"Authorization":"Bearer "+SB_WIN_KEY,"Content-Type":"application/json","Prefer":"return=representation"},
+    body:JSON.stringify(Array.from({length:n},()=>({username:who,source:"manual"})))
   });
-  if (!res.ok) {
-    const txt = await res.text().catch(function () { return ""; });
-    throw new Error("Could not add an entry (" + res.status + ") " + txt);
-  }
-  const rows = await res.json();
-  if (rows[0]) giveawayRows.push(rows[0]);
-
-  /* a count of more than one gets the rest written as well, one row
-     each, so the tile ends up holding exactly the number asked for */
-  for (let i = 1; i < n; i++) {
-    try {
-      const extra = await fetch(SB_GIVEAWAY_URL, {
-        method: "POST",
-        headers: {
-          "apikey": SB_WIN_KEY,
-          "Authorization": "Bearer " + SB_WIN_KEY,
-          "Content-Type": "application/json",
-          "Prefer": "return=representation"
-        },
-        body: JSON.stringify({ username: who, source: "manual" })
-      });
-      if (extra.ok) {
-        const r2 = await extra.json();
-        if (r2[0]) giveawayRows.push(r2[0]);
-      }
-    } catch (e) { /* the ones that landed still count */ }
-  }
-
+  if(!res.ok)throw new Error("Could not save manual entries ("+res.status+") "+await res.text());
+  const rows=await res.json();
+  if(!Array.isArray(rows)||rows.length!==n){await gwLoad();throw new Error("Could not verify all manual entries; check the updated count before retrying.");}
+  const ids=new Set(giveawayRows.map(r=>r.id));
+  giveawayRows.push(...rows.filter(r=>!ids.has(r.id)));
   await gwLoad();
-  return rows[0] || null;
+  return rows[0];
 }
 
 /* ONE BACK - ONLY a hand-added row. Entries earned on Teams or Pairs
