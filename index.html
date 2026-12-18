@@ -243,6 +243,73 @@
 @media(max-width:800px){#boards .giveaway-dashboard{grid-template-columns:minmax(0,1fr);gap:12px}#boards .gw-wheel-panel{padding:12px}#boards .gw-people-panel{padding:12px}}
 @media(min-width:801px) and (max-height:780px){#boards .gw-people-panel{padding:12px;gap:6px}#boards .gw-person{padding:2px 5px}#boards .gw-person-name{height:30px}#boards .gw-avatar{width:25px;height:25px;flex-basis:25px}#boards .gw-quick-add,#boards .gw-quick-minus{height:26px}}
 </style>
+<style>
+/* TKS broadcast wheel — stationary brushed-metal bezel, rotating face. */
+#boards .gw-wheel-panel{
+  background:radial-gradient(ellipse at 50% 42%,#1b426a80 0%,#0b1930c9 62%,#070f20ec 100%);
+  border-color:#7bafd45c;box-shadow:inset 0 1px 0 #b1d5ff22,0 10px 30px #0006;
+}
+#boards .wheelholder{
+  border-radius:50%;background:#081325;overflow:visible;
+  box-shadow:0 0 0 2px #101f35,0 0 0 4px #77b7e977,
+    0 0 34px #287ed86b,0 12px 30px #000a;
+  transition:none;
+}
+#boards .wheelholder.spinning{
+  box-shadow:0 0 0 2px #101f35,0 0 0 4px #7bafd4a6,
+    0 0 38px #287ed88a,0 12px 30px #000a;
+}
+#boards .wheelholder.wheel-won{
+  box-shadow:0 0 0 2px #101f35,0 0 0 4px #f4d690,
+    0 0 32px #ffd78077,0 12px 30px #000a;
+}
+#boards .wheelcanvas{
+  display:block;position:absolute;inset:0;width:100%;height:100%;
+  border-radius:50%;box-shadow:none;transform-origin:50% 50%;
+  will-change:transform;backface-visibility:hidden;cursor:pointer;
+}
+#boards .wheelholder::before{
+  content:"";position:absolute;z-index:1;inset:0;border-radius:50%;pointer-events:none;
+  border:3px solid transparent;
+  background:linear-gradient(#102139,#102139) padding-box,
+    conic-gradient(from 32deg,#f8dda0,#9a773a,#e3bc6e,#725221,#f5d99a,#b18e4d,#f8dda0) border-box;
+  /* The centre of this layer is transparent; only the metal rim is visible. */
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+}
+#boards .wheelholder::after{
+  content:"";position:absolute;z-index:1;inset:3px;border-radius:50%;pointer-events:none;
+  box-shadow:inset 0 2px 6px #e6f3ff55,inset 0 -6px 12px #0009;
+  background:radial-gradient(ellipse at 36% 8%,#a2d5ff14,transparent 60%);
+}
+#boards .wheelpointer{
+  position:absolute;top:-13px;left:50%;z-index:5;transform:translateX(-50%);
+  width:39px;height:39px;border:0;background:transparent;
+  filter:drop-shadow(0 3px 4px #000b) drop-shadow(0 0 6px #f4d68a80);
+}
+#boards .wheelpointer::before,#boards .wheelpointer::after{
+  content:"";position:absolute;inset:0;
+  clip-path:polygon(0 0,100% 0,84% 36%,50% 100%,16% 36%);
+}
+#boards .wheelpointer::before{background:linear-gradient(136deg,#fff4cb,#a67e31 57%,#f9e4a6)}
+#boards .wheelpointer::after{inset:2px 3px 4px;background:linear-gradient(120deg,#fff1b9,#d7ad57 53%,#82591d)}
+#boards .wheelhub{
+  max-width:166px;background:radial-gradient(ellipse at 50% 22%,#31577d,#0f2440 45%,#06101d 88%) padding-box,
+    conic-gradient(from 45deg,#fff1bd,#a57d38,#e9c87d,#805820,#fff1bd) border-box;
+  box-shadow:0 0 0 3px #071524,0 0 0 5px #7bafd480,0 0 24px #459ded8c,
+    0 6px 20px #000a,inset 0 0 15px #7bafd43b;
+}
+#boards .wheelhub:disabled{opacity:1;filter:none;cursor:wait;transform:translate(-50%,-50%)}
+#boards .wheelhub:disabled .wheelhubword{font-size:clamp(8px,1vw,11px);letter-spacing:.08em;color:#a9d6fb}
+#boards .gw-wheel-panel .wheelresult{
+  box-sizing:border-box;width:min(100%,460px);min-height:44px;padding:11px 12px;
+  background:#09172cbd;border:1px solid #7bafd448;border-radius:8px;
+  color:#c0d4ec;font-size:13px;overflow-wrap:anywhere;line-height:1.45;
+}
+#boards .gw-wheel-panel .wheelresult.won{border-color:#edc46d;background:#25314a;color:#ffdf9b;text-shadow:none}
+#boards .wheelresult.won b{color:#fff;letter-spacing:.025em}
+@media(prefers-reduced-motion:reduce){#boards .wheelcanvas{will-change:auto}}
+</style>
 </head>
 <body>
 
@@ -435,7 +502,7 @@
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=giveaway-compact-1"></script>
+<script src="app.js?v=giveaway-smooth-1"></script>
 
 <script>
 (function () {
