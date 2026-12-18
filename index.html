@@ -188,6 +188,61 @@
 #boards .wheelresult{text-align:center;margin:18px auto 0}
 @media(prefers-reduced-motion:reduce){#boards .wheelhub{transition:none}}
 </style>
+<style>
+/* Giveaway workspace: wheel and a seven-customer page, no giant tile wall. */
+#boards .giveaway-dashboard{
+  display:grid;grid-template-columns:minmax(0,1.06fr) minmax(340px,.94fr);
+  gap:20px;align-items:center;max-width:1190px;margin:0 auto 10px;
+  color:#ecf4ff;
+}
+#boards .gw-wheel-panel,#boards .gw-people-panel{
+  background:linear-gradient(155deg,#10243be8,#090e1ce8);
+  border:1px solid #7bafd43b;border-radius:16px;
+  box-shadow:0 12px 36px #0005,inset 0 1px 0 #ffffff08;min-width:0;
+}
+#boards .gw-wheel-panel{padding:21px 12px 15px;align-self:stretch;display:grid;place-items:center}
+#boards .gw-wheel-panel .wheelwrap{width:100%;min-width:0}
+#boards .gw-wheel-panel .wheelholder{width:min(100%,460px,56vh);margin:20px auto 0}
+#boards .gw-wheel-panel .wheelresult{font-size:14px;font-weight:700;min-height:22px;margin:14px auto 0}
+#boards .gw-people-panel{padding:16px;display:flex;flex-direction:column;gap:10px}
+#boards .gw-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#boards .gw-list-heading h3{margin:0;font-size:16px;color:#f5e6b5;letter-spacing:.02em}
+#boards .gw-totals{font-size:12px;font-weight:700;color:#9cc9eb}
+#boards .gw-search,#boards .gw-manual-form input{
+  box-sizing:border-box;width:100%;min-width:0;border-radius:8px;border:1px solid #7bafd450;
+  background:#071323;color:#eef6ff;padding:9px 10px;font:inherit;font-size:13px;outline:none
+}
+#boards .gw-search:focus,#boards .gw-manual-form input:focus{border-color:#7bafd4;box-shadow:0 0 0 2px #7bafd42d}
+#boards .gw-form-title{font-size:11px;font-weight:800;color:#e8c978;display:block;margin:0 0 5px}
+#boards .gw-form-fields{display:grid;grid-template-columns:minmax(0,1fr) 62px auto;gap:6px}
+#boards .gw-form-fields input[type=number]{padding:8px 5px;text-align:center}
+#boards .gw-add{border:1px solid #f4dc9b;background:linear-gradient(150deg,#f5d989,#cda556);color:#112033;font:800 12px system-ui;white-space:nowrap;padding:0 11px;border-radius:8px;cursor:pointer}
+#boards .gw-status{font-size:11px;line-height:1.35;color:#a4cbea;min-height:15px;overflow-wrap:anywhere}
+#boards .gw-list{display:flex;flex-direction:column;gap:4px;min-height:0}
+#boards .gw-person{display:grid;grid-template-columns:minmax(0,1fr) 34px 33px 33px;align-items:center;gap:5px;padding:4px 5px;border-radius:8px;background:#101f34;border:1px solid #ffffff0c;min-width:0}
+#boards .gw-person:hover,#boards .gw-person.selected{border-color:#7bafd4a0;background:#17334c}
+#boards .gw-person-name{display:flex;align-items:center;gap:8px;text-align:left;color:#edf6ff;background:transparent;border:0;padding:0;min-width:0;cursor:pointer;font:inherit;height:36px}
+#boards .gw-avatar{flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#213955;border:1px solid #7bafd44d;color:#b6dcf6;font-size:10px;font-weight:900}
+#boards .gw-person-details{display:flex;flex-direction:column;min-width:0;gap:2px}
+#boards .gw-person-details strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15}
+#boards .gw-person-details small{font-size:10px;color:#a5bbd0;white-space:nowrap}
+#boards .gw-entry-count{font-size:14px;font-weight:900;color:#f6d899;text-align:center;font-variant-numeric:tabular-nums}
+#boards .gw-quick-add,#boards .gw-quick-minus{width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:6px;font:700 18px system-ui;cursor:pointer}
+#boards .gw-quick-add{background:#173e50;color:#a9e2ff;border:1px solid #7bafd470}
+#boards .gw-quick-minus{background:#372432;color:#f8b6bb;border:1px solid #d988943d}
+#boards .gw-quick-add:hover,#boards .gw-quick-minus:hover,#boards .gw-add:hover{filter:brightness(1.22)}
+#boards .gw-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a5bbd0;font-size:11px}
+#boards .gw-pagination button{border:1px solid #7bafd44d;border-radius:7px;background:#122539;color:#b8ddfa;padding:6px 10px;font-size:11px;cursor:pointer}
+#boards .giveaway-dashboard button:disabled{opacity:.42;cursor:not-allowed}
+#boards .gw-empty{font-size:12px;color:#a5bbd0;text-align:center;padding:24px 8px}
+#boardsPage:has(.giveaway-dashboard) .toolbar #filter,#boardsPage:has(.giveaway-dashboard) .toolbar #count{display:none}
+#boardsPage:has(.giveaway-dashboard)>.panel:not(:has(#entries)){display:none}
+#boardsPage:has(.giveaway-dashboard)>.panel:has(#entries){padding:0;border:0;background:none;box-shadow:none;margin:0}
+#boardsPage:has(.giveaway-dashboard)>.panel:has(#entries)>:not(#saved){display:none}
+#boardsPage:has(.giveaway-dashboard) #saved:empty{display:none}
+@media(max-width:800px){#boards .giveaway-dashboard{grid-template-columns:minmax(0,1fr);gap:12px}#boards .gw-wheel-panel{padding:12px}#boards .gw-people-panel{padding:12px}}
+@media(min-width:801px) and (max-height:780px){#boards .gw-people-panel{padding:12px;gap:6px}#boards .gw-person{padding:2px 5px}#boards .gw-person-name{height:30px}#boards .gw-avatar{width:25px;height:25px;flex-basis:25px}#boards .gw-quick-add,#boards .gw-quick-minus{height:26px}}
+</style>
 </head>
 <body>
 
@@ -380,7 +435,7 @@
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=real-tks-spin-1"></script>
+<script src="app.js?v=giveaway-compact-1"></script>
 
 <script>
 (function () {
