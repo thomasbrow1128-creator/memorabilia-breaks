@@ -1545,32 +1545,27 @@ function buildGiveawayWheel() {
   pointer.className = "wheelpointer";
   holder.appendChild(pointer);
 
-  /* ---------- THE HUB ----------
-
-     The transparent TKS mark sits at the centre of the wheel, and the
-     whole hub is the SPIN button. The mark is loaded from the repo root
-     and laid over a gold disc, so it reads as a seal on the axle rather
-     than a logo dropped on top.
-
-     If the file cannot load, the word SPIN stands in - the button still
-     works either way. */
+  /* The same real TKS logo used in the header and broadcast backdrop.
+     The permanent label keeps the centre button clear even if the image
+     fails to load. */
   const hub = document.createElement("button");
   hub.type = "button";
   hub.className = "wheelhub";
   hub.title = "Spin the wheel to pick a winner";
+  hub.setAttribute("aria-label", "Spin the giveaway wheel");
 
   const hubImg = document.createElement("img");
   hubImg.className = "wheelhubimg";
-  hubImg.alt = "Spin";
-  hubImg.src = "tks-mark.svg";
-  hubImg.addEventListener("error", function () {
-    hubImg.remove();
-    const word = document.createElement("span");
-    word.className = "wheelhubword";
-    word.textContent = "SPIN";
-    hub.appendChild(word);
-  });
+  hubImg.alt = "";
+  hubImg.src = "logo.png";
+  hubImg.draggable = false;
+  hubImg.addEventListener("error", function () { hubImg.remove(); });
   hub.appendChild(hubImg);
+
+  const word = document.createElement("span");
+  word.className = "wheelhubword";
+  word.textContent = "SPIN";
+  hub.appendChild(word);
   holder.appendChild(hub);
 
   wrap.appendChild(holder);
