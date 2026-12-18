@@ -133,6 +133,61 @@
 .credit-day-summary b.credit-positive{color:#75e6a7}.credit-day-summary b.credit-negative{color:#ff9a9a}
 @media(max-width:600px){.credit-day-summary{justify-content:flex-start;gap:8px 14px}.credit-day-summary>strong{width:100%}}
 </style>
+<style>
+/* Giveaway: a stationary, illuminated TKS centre medallion. */
+#boards .wheelholder{
+  position:relative; width:min(100%,560px); aspect-ratio:1;
+  margin:28px auto 0; isolation:isolate;
+}
+#boards .wheelcanvas{
+  display:block; width:100%; height:auto; border-radius:50%;
+}
+#boards .wheelpointer{
+  position:absolute; z-index:2; left:50%; top:-18px;
+  transform:translateX(-50%); width:0; height:0;
+  border:16px solid transparent; border-top:26px solid #f6d77f;
+  border-bottom:0; pointer-events:none;
+}
+#boards .wheelhub{
+  position:absolute; z-index:3; left:50%; top:50%;
+  transform:translate(-50%,-50%); width:33%; max-width:166px;
+  min-width:0; height:auto; aspect-ratio:1; box-sizing:border-box;
+  display:flex; flex-direction:column; justify-content:center; align-items:center;
+  gap:1px; padding:10px 8px 8px; border:2px solid transparent; border-radius:50%;
+  background:radial-gradient(ellipse at 50% 23%, #21466a 0%, #0b1e35 48%, #040b18 88%) padding-box,
+    linear-gradient(135deg,#fff3c4 0%,#d5ae55 27%,#79551c 48%,#f6dc91 72%,#b17b2d 100%) border-box;
+  box-shadow:0 0 0 3px #071523,0 0 0 5px #d3ad6666,
+    0 0 20px #7bafd4b3,0 6px 24px #000b,inset 0 0 20px #7bafd433;
+  animation:none; cursor:pointer; overflow:hidden;
+  transition:box-shadow .2s,filter .2s,transform .2s;
+}
+#boards .wheelhub::before{
+  content:""; position:absolute; inset:5px; border-radius:50%;
+  border:1px solid #7bafd477; pointer-events:none;
+}
+#boards .wheelhub .wheelhubimg{
+  display:block; width:84%; height:76%; min-height:0; flex:1 1 0;
+  object-fit:contain; object-position:center;
+  filter:drop-shadow(0 2px 4px #000) drop-shadow(0 0 6px #7bafd470);
+  pointer-events:none;
+}
+#boards .wheelhub .wheelhubword{
+  position:relative; flex:0 0 auto; font:900 clamp(10px,1.55vw,17px)/1.3 system-ui,sans-serif;
+  color:#fff0c5; letter-spacing:.20em; padding-left:.20em;
+  text-shadow:0 0 10px #f6cf73a0,0 2px 4px #000;
+  pointer-events:none;
+}
+#boards .wheelhub:not(:disabled):hover,#boards .wheelhub:focus-visible{
+  filter:brightness(1.15); transform:translate(-50%,-50%) scale(1.045);
+  box-shadow:0 0 0 3px #071523,0 0 0 6px #7bafd4,0 0 33px #7bafd4,
+    0 6px 24px #000b,inset 0 0 20px #7bafd455;
+  outline:none;
+}
+#boards .wheelhub:not(:disabled):active{transform:translate(-50%,-50%) scale(.97)}
+#boards .wheelhub:disabled{cursor:wait;filter:brightness(.9);opacity:1}
+#boards .wheelresult{text-align:center;margin:18px auto 0}
+@media(prefers-reduced-motion:reduce){#boards .wheelhub{transition:none}}
+</style>
 </head>
 <body>
 
@@ -325,7 +380,7 @@
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=credit-daily-totals-1"></script>
+<script src="app.js?v=real-tks-spin-1"></script>
 
 <script>
 (function () {
