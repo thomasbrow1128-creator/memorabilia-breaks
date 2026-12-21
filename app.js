@@ -1514,6 +1514,7 @@ function buildGiveawayWheel() {
   const ctx = canvas.getContext("2d");
   const scale = canvas.width / SIZE;
   let angle = 0, spinning = false, current = [], signature = "", pendingRefresh = false;
+  let hdSpin=null, hdWinner=null, hdArtwork=[];
   const normalize = a => ((a % TAU) + TAU) % TAU;
 
   /* Adjacent entries for one username share a continuous sector.
@@ -1533,6 +1534,7 @@ function buildGiveawayWheel() {
     ctx.beginPath();ctx.arc(R,R,radius,0,TAU);ctx.lineWidth=width;ctx.strokeStyle=colour;ctx.stroke();
   }
   function drawArtwork(list, winner) {
+    hdArtwork=list;hdWinner=winner||null;
     ctx.setTransform(scale,0,0,scale,0,0);
     ctx.clearRect(0,0,SIZE,SIZE);
     ctx.beginPath();ctx.arc(R,R,R-3,0,TAU);ctx.fillStyle="#081527";ctx.fill();
@@ -1616,6 +1618,7 @@ function buildGiveawayWheel() {
     const snapshot=current.slice();
     const from=angle, to=from+5*TAU+Math.random()*TAU;
     const duration=5600;
+    hdSpin={from,to,duration,started:Date.now()};
     spinning=true;pendingRefresh=false;hub.disabled=true;word.textContent="SPINNING";
     holder.classList.add("spinning");holder.classList.remove("wheel-won");
     result.classList.remove("won");result.textContent="Spinning…";
@@ -1632,7 +1635,7 @@ function buildGiveawayWheel() {
       const bold=document.createElement("b");bold.textContent=chosen.name;
       result.replaceChildren(document.createTextNode("Winner: "),bold,document.createTextNode(" · "+chosen.count+(chosen.count===1?" entry":" entries")));
       result.classList.add("won");holder.classList.remove("spinning");holder.classList.add("wheel-won");
-      spinning=false;hub.disabled=false;word.textContent="SPIN";
+      spinning=false;hdSpin=null;hub.disabled=false;word.textContent="SPIN";
       /* If the entry list changed remotely, apply it before the next draw,
          not during the animation or on top of the announced winner. */
       if(pendingRefresh){signature="";pendingRefresh=false;}
@@ -1658,7 +1661,9 @@ function buildGiveawayWheel() {
     requestAnimationFrame(frame);
   }
   hub.addEventListener("click",spin);canvas.addEventListener("click",spin);
-  refresh();wrap.refreshWheel=refresh;return wrap;
+  refresh();wrap.refreshWheel=refresh;
+  wrap.hdState=()=>({angle,spin:hdSpin,artwork:hdArtwork,winner:hdWinner,result:result.textContent,won:result.classList.contains("won")});
+  return wrap;
 }
 
 function renderBoards() {
