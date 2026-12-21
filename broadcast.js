@@ -195,6 +195,24 @@ let sold=0;
 for(const tile of tiles){const taken=tile.classList.contains("taken"),key=tile.dataset.target;active.add(key);if(taken)sold++;
 let status=tile.querySelector(".broadcast-status");if(!status){status=document.createElement("div");status.className="broadcast-status";tile.insertBefore(status,tile.querySelector(".addbar")||null);}
 const label=taken?"SOLD":"AVAILABLE";if(status.textContent!==label)status.textContent=label;
+ // A missing composite image should never leave a blank pair on the broadcast.
+ if(grid.dataset.board==="pairs"){
+  const emblem=tile.querySelector(".eb");
+  if(emblem&&!emblem.querySelector("img")&&!emblem.dataset.pairFallback&&typeof PAIR_SPECS!=="undefined"&&typeof TEAMS!=="undefined"){
+   const spec=PAIR_SPECS.find(s=>s[0]===key);
+   if(spec){
+    emblem.dataset.pairFallback="1";
+    for(const code of spec.slice(1)){
+     const team=TEAMS.find(t=>t.abbr===code);
+     if(!team)continue;
+     const img=document.createElement("img");img.className="teamlogo";img.alt=team.city+" "+team.name;
+     img.src=emblemPath(team.city,team.name);
+     img.style.setProperty("width","49%","important");img.style.setProperty("max-width","49%","important");img.style.flex="0 0 49%";emblem.append(img);
+    }
+   }
+  }
+ }
+
 tile.title=key+" — "+(taken?"claimed; click to edit":"available; enter username and press Enter");
 const field=tile.querySelector(".addbar input");if(field&&!taken){field.placeholder="Enter username";field.title="Type username or name$item and press Enter";}
 const submit=tile.querySelector(".addbar button");if(submit)submit.setAttribute("aria-label","Assign "+key);
