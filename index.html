@@ -474,7 +474,13 @@ body.broadcast-theme.stream-mode .s16-matrix-reveal .s16-reveal-slot small{displ
  body.broadcast-theme.stream-mode .s16-matrix-reveal .s16-matrix{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr))}
 }
 </style>
-</head>
+<style>
+.hd-link-dialog{width:min(640px,90vw);background:#0b1c32;color:#eef6ff;border:1px solid #7bafd4;border-radius:12px;padding:20px;box-shadow:0 10px 34px #000b;z-index:9999}
+.hd-link-dialog::backdrop{background:#0009}.hd-link-dialog h2{margin:0 0 10px;color:#f3d98c}.hd-link-dialog p{font-size:14px;color:#c6dbee;margin:10px 0}
+.hd-link-dialog input{width:100%;box-sizing:border-box;padding:11px;background:#071425;border:1px solid #709fc8;color:#eaf4ff;border-radius:6px;font-size:13px}
+.hd-link-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.hd-link-actions button,.hd-link-actions a{border:1px solid #7bafd4;background:#174065;color:#fff;border-radius:6px;padding:8px 12px;font:700 13px system-ui;cursor:pointer;text-decoration:none}
+.hd-link-actions button:first-child{background:#e0bc70;color:#102239;border-color:#f5d994}.broadcast-controls .hd-link-active{border-color:#79d7ad;color:#adf4d4}
+</style></head>
 <body>
 
 <header>
@@ -666,7 +672,7 @@ body.broadcast-theme.stream-mode .s16-matrix-reveal .s16-reveal-slot small{displ
 <script src="boards.js?v=28"></script>
 <script src="sb-client.js?v=28"></script>
 <script src="winners.js?v=pdf-import-3"></script>
-<script src="app.js?v=giveaway-smooth-1"></script>
+<script src="app.js?v=hd-link-1"></script>
 
 <script>
 (function () {
@@ -721,5 +727,6 @@ body.broadcast-theme.stream-mode .s16-matrix-reveal .s16-reveal-slot small{displ
 </script>
 <script src="sweet16.js?v=remove-fix-4"></script>
 <script src="broadcast.js?v=stream-hd-2"></script>
+<script src="hd-link.js?v=1"></script>
 </body>
 </html>
