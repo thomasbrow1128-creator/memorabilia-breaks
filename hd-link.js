@@ -1,0 +1,284 @@
+/* TKS HD link: signed, read-only screen state over Realtime; no database writes. */
+(function(){
+"use strict";
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
+const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
+function connect(topic,onMessage,onReady,onStatus){
+ let ws,ref=0,join="",hb,retry,closed=false,ready=false;
+ const name="realtime:tks-hd-"+topic;
+ function send(event,payload,channel=name){
+  if(ws?.readyState!==1)return;
+  const id=String(++ref);if(event==="phx_join")join=id;
+  ws.send(JSON.stringify({topic:channel,event,payload,ref:id,join_ref:channel===name?join:null}));
+ }
+ function start(){
+  if(closed)return;
+  onStatus?.("Connecting…");
+  ws=new WebSocket(SB_URL.replace("https://","wss://")+"/realtime/v1/websocket?apikey="+encodeURIComponent(SB_KEY)+"&vsn=1.0.0");
+  ws.onopen=()=>{
+   send("phx_join",{config:{broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[],private:false}});
+   hb=setInterval(()=>send("heartbeat",{},"phoenix"),25000);
+  };
+  ws.onmessage=ev=>{
+   let msg;try{msg=JSON.parse(ev.data);}catch{return;}
+   if(msg.topic!==name)return;
+   if(msg.event==="phx_reply"&&msg.ref===join){
+    ready=msg.payload?.status==="ok";onStatus?.(ready?"Connected":"Connection rejected");
+    if(ready)onReady?.();else ws.close();
+   }
+   if(msg.event==="broadcast")onMessage?.(msg.payload?.event,msg.payload?.payload);
+   if(msg.event==="phx_close"||msg.event==="phx_error")ws.close();
+  };
+  ws.onclose=()=>{clearInterval(hb);ready=false;onStatus?.("Reconnecting…");if(!closed)retry=setTimeout(start,2000);};
+  ws.onerror=()=>{};
+ }
+ start();
+ return {send:(event,payload)=>{if(ready)send("broadcast",{type:"broadcast",event,payload});},close:()=>{closed=true;clearTimeout(retry);clearInterval(hb);if(ws)ws.close();},ready:()=>ready};
+}
+const path=location.pathname.replace(/[^/]*$/,"");
+const assetBase=new URL(path,location.origin);
+const asset=raw=>{
+ try{const u=new URL(raw,assetBase);if(u.origin===location.origin&&u.pathname.startsWith(path+"logos/"))return u.href;
+ if(u.origin===location.origin&&u.pathname===path+"logo.png")return u.href;
+ if(u.protocol==="https:"&&u.hostname==="a.espncdn.com"&&u.pathname.startsWith("/i/teamlogos/nfl/"))return u.href;}catch{}
+ return "";
+};
+const txt=(n,s)=>n?.querySelector(s)?.textContent?.trim().slice(0,200)||"";
+const images=n=>[...n.querySelectorAll("img")].map(i=>({src:asset(i.getAttribute("src")),alt:String(i.alt||"").slice(0,100)})).filter(i=>i.src).slice(0,4);
+function snapshot(){
+ const id=typeof currentTab==="undefined"?"":currentTab;
+ const page=document.getElementById("boardsPage"),host=document.getElementById("boards");
+ if(!["teams","pairs","divisions","sweet16","giveaway"].includes(id)||!host||!page||getComputedStyle(page).display==="none")return null;
+ const titles={teams:"NFL TEAMS",pairs:"PICK YOUR PAIRS",divisions:"NFL DIVISIONS",sweet16:"SWEET 16",giveaway:"GIVEAWAY"};
+ const data={board:id,title:titles[id],motion:document.body.dataset.motion||"dynamic",cards:[],ticker:[]};
+ if(id==="giveaway"){
+  const w=host.querySelector(".wheelwrap");if(!w?.hdState)return null;
+  const people=giveawayEntries();data.count=people.reduce((n,p)=>n+p.count,0)+" ENTRIES • "+people.length+" PEOPLE";
+  data.wheel=w.hdState();data.people=people.slice(0,8).map(p=>({name:p.name,count:p.count}));
+  data.ticker=people.slice(0,40).map(p=>({name:p.name,label:p.count+" entries",images:[]}));
+  return data;
+ }
+ if(id==="sweet16"){
+  const reveal=document.querySelector(".s16-matrix-reveal");
+  const matches=document.body.classList.contains("stream-matchups-open")?host.querySelector(".s16-pairs"):null;
+  data.count=txt(host,".s16-count")+" • "+txt(host,".s16-phase");
+  if(reveal){
+   data.title="SWEET 16 • LIVE DRAW";data.count=txt(reveal,".s16-reveal-meter");data.layout="matchups";
+   data.cards=[...reveal.querySelectorAll(".s16-reveal-card")].map(t=>({name:txt(t,".s16-reveal-user"),label:txt(t,".s16-reveal-slot.bonus small"),images:images(t),state:t.classList.contains("revealed")?"bonus":t.classList.contains("rolling")?"rolling":"reserved"}));
+  }else if(matches){
+   data.layout="matchups";data.title="SWEET 16 • MATCHUPS";
+   data.cards=[...matches.querySelectorAll(".s16-pair")].map(t=>({name:txt(t,"strong"),images:images(t),state:"bonus"}));
+  }else {
+   const grid=host.querySelector(".s16-grid");if(!grid)return null;
+   data.cards=[...grid.querySelectorAll(".s16-tile")].map(t=>({name:txt(t,".s16-owner"),label:t.classList.contains("reserved")?"BONUS POOL":"OPEN",images:images(t),state:t.classList.contains("s16-suppy")?"gold":t.classList.contains("paid")?"taken":t.classList.contains("bonus")?"bonus":t.classList.contains("reserved")?"reserved":"open"}));
+  }
+ }else {
+  const grid=host.querySelector('.board[data-board="'+id+'"]');if(!grid)return null;
+  data.cards=[...grid.querySelectorAll(".tile[data-target]")].map(t=>({name:t.classList.contains("taken")?txt(t,".buyname"):"",label:"OPEN",target:t.dataset.target,images:images(t.querySelector(".eb")||t),state:t.classList.contains("suppybox")?"gold":t.classList.contains("taken")?"taken":"open"}));
+  const taken=data.cards.filter(c=>c.state!=="open").length;data.count=(data.cards.length-taken)+" OPEN • "+taken+" TAKEN";
+ }
+ data.ticker=data.cards.filter(c=>c.name).map(c=>({name:c.name,label:c.target||c.images[0]?.alt||"",images:c.images.slice(0,1)}));
+ return data;
+}
+async function controller(){
+ const controls=document.querySelector(".broadcast-controls");if(!controls)return;
+ const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link";button.title="Copy a read-only synchronized broadcast link";controls.append(button);
+ let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected";
+ const storage="tks-hd-link-v1",active="tks-hd-active-v1";
+ async function getConfig(){
+  try{const saved=JSON.parse(localStorage.getItem(storage));if(saved&&safeTopic(saved.topic)&&saved.privateKey&&saved.publicKey){cfg=saved;signer=await crypto.subtle.importKey("jwk",cfg.privateKey,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);return;}}catch{}
+  const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+  cfg={topic:crypto.randomUUID(),privateKey:await crypto.subtle.exportKey("jwk",pair.privateKey),publicKey:await crypto.subtle.exportKey("jwk",pair.publicKey)};
+  signer=pair.privateKey;localStorage.setItem(storage,JSON.stringify(cfg));
+ }
+ async function publish(force=false){
+  if(sending||!connection?.ready())return;
+  const data=snapshot();if(data)latest=data;if(!latest)return;
+  const content=JSON.stringify(latest);if(!force&&last===content&&Date.now()-lastSend<3500)return;
+  sending=true;try{
+   const body=JSON.stringify({time:Date.now(),data:latest});
+   if(body.length>100000)return;
+   const sig=b64(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},signer,enc.encode(body)));
+   connection.send("frame",{body,sig});last=content;lastSend=Date.now();
+  }finally{sending=false;}
+ }
+ async function begin(){
+  if(connection)return;
+  await getConfig();
+  connection=connect(cfg.topic,(event)=>{if(event==="hello")publish(true);},()=>publish(true),s=>{status=s;button.dataset.status=s;button.title="HD broadcast: "+s;});
+  timer=setInterval(()=>publish(),250);sessionStorage.setItem(active,"1");button.classList.add("hd-link-active");
+ }
+ button.onclick=async()=>{
+  button.disabled=true;
+  try{
+   await begin();
+   const url=new URL("broadcast-view.html",assetBase);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link";
+   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1920 × 1080. Keep this TKS control window open.";
+   const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
+   const tip=document.createElement("p");tip.textContent="This private link shows the board only. Do not share it publicly. Connection: "+status;
+   const actions=document.createElement("div");actions.className="hd-link-actions";
+   const copy=document.createElement("button");copy.textContent="Copy link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
+   const preview=document.createElement("a");preview.href=url.href;preview.target="_blank";preview.rel="noopener";preview.textContent="Open preview";
+   const close=document.createElement("button");close.textContent="Done";close.onclick=()=>dialog.close();
+   const stop=document.createElement("button");stop.textContent="Stop sharing";stop.onclick=()=>{clearInterval(timer);connection?.close();connection=null;sessionStorage.removeItem(active);button.classList.remove("hd-link-active");dialog.close();};
+   actions.append(copy,preview,close,stop);dialog.append(h,p,field,tip,actions);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();field.select();
+  }catch(e){alert("HD link could not start: "+e.message);}finally{button.disabled=false;}
+ };
+ if(sessionStorage.getItem(active)==="1")begin().catch(()=>{});
+}
+async function viewer(){
+ const root=document.getElementById("hd-display"),wait=document.getElementById("hd-wait");
+ const params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
+ if(!topic||!safeTopic(topic)||!key){wait.textContent="Open TKS Breakz and click HD Broadcast Link to create your display link.";return;}
+ let verifier;try{verifier=await crypto.subtle.importKey("jwk",JSON.parse(dec.decode(un64(key))),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}catch{wait.textContent="Invalid broadcast link.";return;}
+ let lastTime=0,lastReceived=0,connection;
+ connection=connect(topic,async(event,payload)=>{
+  if(event!=="frame"||typeof payload?.body!=="string"||payload.body.length>110000||typeof payload.sig!=="string")return;
+  try{
+   if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verifier,un64(payload.sig),enc.encode(payload.body)))return;
+   const p=JSON.parse(payload.body);if(!Number.isFinite(p.time)||p.time<lastTime||Math.abs(Date.now()-p.time)>60000)return;
+   lastTime=p.time;lastReceived=Date.now();wait.hidden=true;root.hidden=false;renderFrame(p.data);
+  }catch(e){console.warn("HD frame could not render",e);}
+ },()=>connection.send("hello",{}),s=>{if(!lastReceived)wait.textContent=s==="Connected"?"Waiting for your TKS control window…":s;});
+ setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",{});if(lastReceived&&Date.now()-lastReceived>12000){wait.hidden=false;wait.textContent="Reconnecting to TKS Breakz…";} },3000);
+}
+
+const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+let lastCards="",lastTicker="",lastMode="",wheelView=null,frameHost,scoreTitle,scoreCount,tickerTrack;
+function makeImg(i){const img=node("img");img.src=asset(i.src)||"logo.png";img.alt=i.alt||"";return img;}
+function updateTicker(items){
+ const sig=JSON.stringify(items);if(sig===lastTicker)return;lastTicker=sig;
+ tickerTrack.replaceChildren();
+ const group=node("div","hd-ticker-group");
+ for(const i of items){const item=node("span","hd-ticker-item");if(i.images?.length)item.append(makeImg(i.images[0]));item.append(node("span","",i.label),node("strong","",i.name));group.append(item);}
+ if(!items.length)group.append(node("span","hd-ticker-item","Awaiting the first claim"));
+ const originals=[...group.children];for(let i=0;i<3;i++)for(const n of originals)group.append(n.cloneNode(true));
+ tickerTrack.append(group,group.cloneNode(true));tickerTrack.style.animationDuration=Math.max(12,group.children.length*2)+"s";
+}
+function cardView(c){
+ const state=["open","taken","gold","bonus","reserved","rolling"].includes(c.state)?c.state:"open";
+ const item=node("div","hd-card "+state),pics=node("div","hd-logos");for(const i of c.images||[])pics.append(makeImg(i));
+ if(!pics.children.length)pics.append(node("strong","hd-fallback",c.target||"?"));
+ if(state==="rolling"&&pics.children.length===1)pics.append(node("strong","hd-fallback","?"));
+ const footer=node("div","hd-user",c.name||c.label||"OPEN");item.append(pics,footer);
+ if(c.name&&c.label&&["rolling","bonus","reserved"].includes(state))item.append(node("span","hd-tag",c.label));
+ return item;
+}
+function makeWheel(){
+ const region=node("div","hd-giveaway"),left=node("div","hd-wheel-left"),holder=node("div","hd-wheel-holder"),canvas=node("canvas","hd-wheel-canvas");
+ canvas.width=canvas.height=1680;const TAU=Math.PI*2,SIZE=560,R=SIZE/2,scale=canvas.width/SIZE,ctx=canvas.getContext("2d");
+ const pointer=node("div","hd-pointer"),hub=node("div","hd-wheel-hub"),logo=node("img");logo.src="logo.png";logo.alt="TKS Breakz";const word=node("strong","","SPIN");hub.append(logo,word);holder.append(canvas,pointer,hub);
+ const result=node("div","hd-wheel-result");left.append(holder,result);const people=node("div","hd-people");region.append(left,people);
+   function ring(radius, width, colour){
+    ctx.beginPath();ctx.arc(R,R,radius,0,TAU);ctx.lineWidth=width;ctx.strokeStyle=colour;ctx.stroke();
+  }
+  function drawArtwork(list, winner) {
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.clearRect(0,0,SIZE,SIZE);
+    ctx.beginPath();ctx.arc(R,R,R-3,0,TAU);ctx.fillStyle="#081527";ctx.fill();
+    if (list.length) {
+      for(const seg of list) {
+        ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-17,seg.start,seg.end);ctx.closePath();
+        ctx.fillStyle=seg.colour;ctx.fill();
+      }
+      /* Depth and contrast, composed once inside the face. */
+      const shade=ctx.createRadialGradient(R,R,55,R,R,R-17);
+      shade.addColorStop(0,"rgba(1,8,20,.76)");shade.addColorStop(.38,"rgba(3,14,35,.26)");
+      shade.addColorStop(.70,"rgba(0,5,20,.04)");shade.addColorStop(1,"rgba(1,9,24,.23)");
+      ctx.beginPath();ctx.arc(R,R,R-17,0,TAU);ctx.fillStyle=shade;ctx.fill();
+
+      for(const seg of list) {
+        ctx.beginPath();
+        ctx.moveTo(R+Math.cos(seg.start)*86,R+Math.sin(seg.start)*86);
+        ctx.lineTo(R+Math.cos(seg.start)*(R-17),R+Math.sin(seg.start)*(R-17));
+        ctx.lineWidth=.85;ctx.strokeStyle="rgba(3,12,28,.68)";ctx.stroke();
+      }
+      /* Tiny sectors remain visible, but do not get unreadable overlapping text.
+         Wider sectors carry a radial username; the result card always names the winner. */
+      for(const seg of list) {
+        const share=seg.end-seg.start, mid=(seg.start+seg.end)/2;
+        const outer=R-31;
+        const size=Math.min(16,Math.floor(share*outer*.76));
+        if(size<8) continue;
+        const inner=Math.max(111, Math.min(outer-22, size/(share*.80)));
+        const room=outer-inner;
+        ctx.save();ctx.translate(R,R);ctx.rotate(mid);
+        const left=Math.cos(mid)<0;
+        ctx.font="700 "+size+"px system-ui,sans-serif";
+        ctx.textAlign=left?"left":"right";ctx.textBaseline="middle";
+        let label=seg.name;
+        if(ctx.measureText(label).width>room){
+          while(label.length>1&&ctx.measureText(label+"…").width>room)label=label.slice(0,-1);
+          label+="…";
+        }
+        if(left)ctx.rotate(Math.PI);
+        const x=left?-outer:outer;
+        ctx.fillStyle="#010811cc";ctx.fillText(label,x+1,1);
+        ctx.fillStyle="#f2f7ff";ctx.fillText(label,x,0);
+        ctx.restore();
+      }
+      if(winner) {
+        ctx.beginPath();ctx.arc(R,R,R-19,winner.start,winner.end);
+        ctx.strokeStyle="#ffe2a1";ctx.lineWidth=6;ctx.stroke();
+      }
+    } else {
+      ctx.font="700 15px system-ui,sans-serif";ctx.fillStyle="#a9bddc";
+      ctx.textAlign="center";ctx.fillText("NO ENTRIES YET",R,R+125);
+    }
+    ring(R-17,2,"#a1d8ffad");
+    ring(R-25,1,"#d4e8ff32");
+    ring(105,1,"#a8d8ff40");
+    ring(97,2,"#d6b568aa");
+    /* Fine indexes on the outer edge preserve the crisp broadcast style. */
+    for(let i=0;i<72;i++){
+      const a=i*TAU/72, inner=R-(i%6===0?13:10), outer=R-6;
+      ctx.beginPath();ctx.moveTo(R+Math.cos(a)*inner,R+Math.sin(a)*inner);
+      ctx.lineTo(R+Math.cos(a)*outer,R+Math.sin(a)*outer);
+      ctx.lineWidth=i%6===0?2:1;ctx.strokeStyle=i%6===0?"#f5d899":"#7bafd483";ctx.stroke();
+    }
+  }
+
+ let art="",spinKey="",animation=null,peopleKey="";
+ function update(w,list){
+  if(!w)return;
+  const s=JSON.stringify([w.artwork,w.winner]);if(s!==art){art=s;drawArtwork(w.artwork||[],w.winner||null);}
+  const spin=w.spin,key=spin?String(spin.started):"";
+  if(spin&&key!==spinKey){
+   if(animation)animation.cancel();
+   const elapsed=Math.max(0,Date.now()-spin.started);
+   if(elapsed<spin.duration){
+    animation=canvas.animate([{transform:"rotate("+spin.from+"rad)"},{transform:"rotate("+spin.to+"rad)"}],{duration:spin.duration,easing:"cubic-bezier(.18,.03,.17,1)",fill:"forwards"});
+    animation.currentTime=elapsed;
+   }else canvas.style.transform="rotate("+spin.to+"rad)";
+  }else if(!spin){canvas.style.transform="rotate("+w.angle+"rad)";if(animation){animation.cancel();animation=null;}}
+  spinKey=key;word.textContent=spin?"SPINNING":"SPIN";result.textContent=w.result||"Ready to draw";result.classList.toggle("won",!!w.won);
+  const k=JSON.stringify(list);if(k!==peopleKey){peopleKey=k;people.replaceChildren(node("h2","","GIVEAWAY ENTRIES"));for(const p of list||[]){const line=node("div","hd-person");line.append(node("strong","",p.name),node("b","",String(p.count)));people.append(line);}}
+ }
+ return {region,update};
+}
+function renderFrame(data){
+ if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
+ if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
+ scoreTitle.textContent=data.title||"";scoreCount.textContent=data.count||"";
+ const mode=data.board+":"+(data.layout||"");
+ if(data.board==="giveaway"){
+  if(!wheelView||lastMode!==mode){wheelView=makeWheel();frameHost.replaceChildren(wheelView.region);}
+  wheelView.update(data.wheel,data.people);
+ }else{
+  const signature=JSON.stringify([mode,data.cards]);
+  if(signature!==lastCards||mode!==lastMode){
+   const columns=data.board==="teams"||(data.board==="sweet16"&&data.layout!=="matchups")?8:4;
+   const grid=node("div","hd-grid");grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";grid.style.gridTemplateRows="repeat("+Math.ceil(data.cards.length/columns)+",minmax(0,1fr))";
+   for(const c of data.cards.slice(0,32))grid.append(cardView(c));
+   frameHost.replaceChildren(grid);lastCards=signature;
+  }
+ }
+ lastMode=mode;
+ document.body.dataset.motion=["subtle","dynamic","vivid","still"].includes(data.motion)?data.motion:"subtle";
+ updateTicker(data.ticker||[]);
+}
+if(document.getElementById("hd-display"))viewer();else controller();
+})();
