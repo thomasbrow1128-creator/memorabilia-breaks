@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-filled-v1";
+const HD_REVISION="portrait-divisions-v2";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -208,7 +208,47 @@ const hdTeamAccent={
  "Arizona Cardinals":"207,72,99","Los Angeles Rams":"68,144,237","San Francisco 49ers":"223,167,92","Seattle Seahawks":"127,193,86"
 };
 function broadcastAccent(image){const name=String(image?.alt||"").trim().toLowerCase();const match=Object.entries(hdTeamAccent).find(([team])=>name===team.toLowerCase()||name===team.split(" ").slice(-1)[0].toLowerCase());return match?.[1]||"91,160,225";}
-function cardView(c){
+/* Stream division cards use the same team artwork as the NFL teams board.
+   Keep the division badge in the controller and ticker; display all four
+   teams separately in the mobile broadcast so they remain recognizable. */
+function divisionTeamImages(target){
+ if(typeof DIVISIONS==="undefined")return [];
+ const d=DIVISIONS.find(d=>d.name.toLowerCase()===String(target||"").trim().toLowerCase());
+ if(!d)return [];
+ return d.teams.map(t=>{
+  const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+  return {src:"logos/"+slug+".png",alt:name,abbr:t.abbr};
+ });
+}
+function divisionCardView(c){
+ const state=["open","taken","gold","bonus","reserved","rolling"].includes(c.state)?c.state:"open";
+ const item=node("div","hd-card hd-division-card "+state),head=node("div","hd-division-head");
+ const label=node("strong","hd-division-name",c.target||c.images?.[0]?.alt||"Division");
+ head.append(label);
+ if(state!=="open"){
+  const owner=node("span","hd-division-owner",c.name||"Filled");
+  if((c.name||"").length>18)owner.classList.add("long-name");
+  head.append(owner);
+ }
+ const pics=node("div","hd-logos hd-division-logos");
+ const teamImages=divisionTeamImages(c.target);
+ for(const im of teamImages.length?teamImages:c.images||[]){
+  const cell=node("div","hd-division-logo-cell"),img=makeImg(im);
+  if(im.abbr)img.addEventListener("error",()=>{img.remove();cell.append(node("strong","hd-division-fallback",im.abbr));},{once:true});
+  cell.append(img);pics.append(cell);
+ }
+ if(!pics.children.length)pics.append(node("strong","hd-fallback",c.target||"?"));
+ item.append(head,pics);
+ item.setAttribute("aria-label",(c.target||"Division")+(state==="open"?" — available":" — "+(c.name||"filled")));
+ if(state==="open"){
+  const a=teamImages.length?teamImages:c.images||[];
+  item.style.setProperty("--hd-team-accent",broadcastAccent(a[0]));
+  item.style.setProperty("--hd-team-accent2",broadcastAccent(a[1]||a[0]));
+ }
+ return item;
+}
+function cardView(c,division=false){
+ if(division)return divisionCardView(c);
  const state=["open","taken","gold","bonus","reserved","rolling"].includes(c.state)?c.state:"open";
  const item=node("div","hd-card "+state),pics=node("div","hd-logos");for(const i of c.images||[])pics.append(makeImg(i));
  if(state==="open"){item.style.setProperty("--hd-team-accent",broadcastAccent(c.images?.[0]));item.style.setProperty("--hd-team-accent2",broadcastAccent(c.images?.[1]||c.images?.[0]));}
@@ -362,10 +402,10 @@ function renderFrame(data){
     wheelView?.dispose();wheelView=null;
     activeGrid=node("div","hd-grid "+(isTeam?"team-grid":data.board==="divisions"?"division-grid":"pair-grid"));
     activeGrid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";activeGrid.style.gridTemplateRows="repeat("+Math.max(1,Math.ceil(cards.length/columns))+",minmax(0,1fr))";
-    cardKeys=cards.map(c=>JSON.stringify(c));for(const c of cards)activeGrid.append(cardView(c));
+    cardKeys=cards.map(c=>JSON.stringify(c));for(const c of cards)activeGrid.append(cardView(c,data.board==="divisions"));
     frameHost.replaceChildren(activeGrid);
    }else{
-    for(let n=0;n<cards.length;n++){const key=JSON.stringify(cards[n]);if(key!==cardKeys[n]){activeGrid.children[n].replaceWith(cardView(cards[n]));cardKeys[n]=key;}}
+    for(let n=0;n<cards.length;n++){const key=JSON.stringify(cards[n]);if(key!==cardKeys[n]){activeGrid.children[n].replaceWith(cardView(cards[n],data.board==="divisions"));cardKeys[n]=key;}}
    }
    lastCards=signature;
   }
