@@ -2,6 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
+const HD_REVISION="portrait-clarity-hd2";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -85,7 +86,9 @@ function snapshot(){
 async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
  const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link (Full Screen 60)";button.title="Copy the mobile 60 FPS broadcast link";controls.append(button);
- let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected";
+ let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected",viewerInfo=null;
+ function showViewerInfo(){const el=document.querySelector(".hd-link-viewer-info");if(!el)return;if(!viewerInfo||Date.now()-viewerInfo.seen>25000){el.textContent="Waiting for the new Link source to report its actual resolution…";return;}const v=viewerInfo,correct=v.width===1080&&v.height===1920;el.textContent="Latest viewer: "+v.width+" × "+v.height+" • "+(v.revision===HD_REVISION?"Clarity HD revision loaded":"Older revision")+" • "+(correct?"Correct native source resolution":"Not 1080 × 1920 (a browser preview reports its own window size).");}
+ function acceptViewerInfo(value){if(!value||!Number.isInteger(value.width)||!Number.isInteger(value.height)||value.width<1||value.height<1||value.width>16384||value.height>16384||typeof value.revision!=="string"||value.revision.length>64)return;viewerInfo={width:value.width,height:value.height,revision:value.revision,seen:Date.now()};showViewerInfo();}
  const storage="tks-hd-link-v1",active="tks-hd-active-v1";
  async function getConfig(){
   try{const saved=JSON.parse(localStorage.getItem(storage));if(saved&&safeTopic(saved.topic)&&saved.privateKey&&saved.publicKey){cfg=saved;signer=await crypto.subtle.importKey("jwk",cfg.privateKey,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);return;}}catch{}
@@ -107,7 +110,7 @@ async function controller(){
  async function begin(){
   if(connection)return;
   await getConfig();
-  connection=connect(cfg.topic,(event)=>{if(event==="hello")publish(true);},()=>publish(true),s=>{status=s;button.dataset.status=s;button.title="HD broadcast: "+s;});
+  connection=connect(cfg.topic,(event,payload)=>{if(event==="hello"){acceptViewerInfo(payload);publish(true);}else if(event==="viewport")acceptViewerInfo(payload);},()=>publish(true),s=>{status=s;button.dataset.status=s;button.title="HD broadcast: "+s;});
   // Board data is event-like; do not send 60 identical snapshots per second.
   // Sample the fast Sweet 16 reveal more closely without raising idle load.
   let lastPoll=0;
@@ -117,17 +120,18 @@ async function controller(){
   button.disabled=true;
   try{
    await begin();
-   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-controller-match");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
-   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Full Screen 60 FPS";
-   const p=document.createElement("p");p.textContent="Copy this full-screen link to LIVE Studio. Add a Link source at 1080 × 1920 (enable Custom resolution), fit it to the entire vertical scene, and layer your camera behind it. The top 45% is transparent (10% separate overlay + 35% camera). The board takes the next 30%, with TKS chat branding in the bottom 25%. Keep the stream at 60 FPS and keep this control window open.";
+   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v",HD_REVISION);url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Clarity HD 60 FPS";
+   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Clarity HD link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
    const tip=document.createElement("p");tip.textContent="The top 45% is reserved for your separate display and camera; board and chat use the remaining 55%. Keep this private link in LIVE Studio only. Connection: "+status;
+   const diagnostic=document.createElement("p");diagnostic.className="hd-link-viewer-info";
    const actions=document.createElement("div");actions.className="hd-link-actions";
    const copy=document.createElement("button");copy.textContent="Copy link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=document.createElement("a");preview.href=url.href;preview.target="_blank";preview.rel="noopener";preview.textContent="Open preview";
    const close=document.createElement("button");close.textContent="Done";close.onclick=()=>dialog.close();
    const stop=document.createElement("button");stop.textContent="Stop sharing";stop.onclick=()=>{clearInterval(timer);connection?.close();connection=null;sessionStorage.removeItem(active);button.classList.remove("hd-link-active");dialog.close();};
-   actions.append(copy,preview,close,stop);dialog.append(h,p,field,tip,actions);document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();field.select();
+   actions.append(copy,preview,close,stop);dialog.append(h,p,field,tip,diagnostic,actions);document.body.append(dialog);showViewerInfo();dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();field.select();
   }catch(e){alert("HD link could not start: "+e.message);}finally{button.disabled=false;}
  };
  if(sessionStorage.getItem(active)==="1")begin().catch(()=>{});
@@ -138,6 +142,7 @@ async function viewer(){
  if(!topic||!safeTopic(topic)||!key){wait.textContent="Open TKS Breakz and click HD Broadcast Link to create your display link.";return;}
  let verifier;try{verifier=await crypto.subtle.importKey("jwk",JSON.parse(dec.decode(un64(key))),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}catch{wait.textContent="Invalid broadcast link.";return;}
  let lastTime=0,lastReceived=0,connection,lastPayload="";
+ const viewportInfo=()=>({width:Math.round(innerWidth),height:Math.round(innerHeight),revision:HD_REVISION});
  connection=connect(topic,async(event,payload)=>{
   if(event!=="frame"||typeof payload?.body!=="string"||payload.body.length>110000||typeof payload.sig!=="string")return;
   try{
@@ -146,8 +151,10 @@ async function viewer(){
    lastTime=p.time;lastReceived=Date.now();if(!wait.hidden)wait.hidden=true;if(root.hidden)root.hidden=false;
    const content=JSON.stringify(p.data);if(content!==lastPayload){lastPayload=content;renderFrame(p.data);}
   }catch(e){console.warn("HD frame could not render",e);}
- },()=>connection.send("hello",{}),s=>{if(!lastReceived)wait.textContent=s==="Connected"?"Waiting for your TKS control window…":s;});
- setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",{});if(lastReceived&&Date.now()-lastReceived>12000){wait.hidden=false;wait.textContent="Reconnecting to TKS Breakz…";} },3000);
+ },()=>connection.send("hello",viewportInfo()),s=>{if(!lastReceived)wait.textContent=s==="Connected"?"Waiting for your TKS control window…":s;});
+ setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",viewportInfo());if(lastReceived&&Date.now()-lastReceived>12000){wait.hidden=false;wait.textContent="Reconnecting to TKS Breakz…";} },3000);
+ setInterval(()=>connection.send("viewport",viewportInfo()),10000);
+ window.addEventListener("resize",()=>connection.send("viewport",viewportInfo()));
 }
 
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
