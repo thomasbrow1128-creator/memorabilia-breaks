@@ -84,7 +84,7 @@ function snapshot(){
 }
 async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
- const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link";button.title="Copy a read-only synchronized broadcast link";controls.append(button);
+ const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link (Mobile 60)";button.title="Copy the mobile 60 FPS broadcast link";controls.append(button);
  let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected";
  const storage="tks-hd-link-v1",active="tks-hd-active-v1";
  async function getConfig(){
@@ -117,11 +117,11 @@ async function controller(){
   button.disabled=true;
   try{
    await begin();
-   const url=new URL("broadcast-view.html",assetBase);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
-   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link";
-   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1080 × 960 and 60 FPS if the source offers it. Set the stream to 1080 × 1920 at 60 FPS, then fit the board full width below your camera. Keep this TKS control window open.";
+   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","mobile-60-v2");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Mobile 60 FPS";
+   const p=document.createElement("p");p.textContent="Copy this NEW mobile link. In LIVE Studio, remove or hide the old board source, then Add source → Link and paste this URL. Set the Link to 1080 × 960 and 60 FPS if offered. Keep the stream at 1080 × 1920 / 60 FPS. Fit the board below your camera and keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
-   const tip=document.createElement("p");tip.textContent="This private link shows the board only. Do not share it publicly. Connection: "+status;
+   const tip=document.createElement("p");tip.textContent="The new preview shows four columns of teams, not eight. This private link shows the board only. Connection: "+status;
    const actions=document.createElement("div");actions.className="hd-link-actions";
    const copy=document.createElement("button");copy.textContent="Copy link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=document.createElement("a");preview.href=url.href;preview.target="_blank";preview.rel="noopener";preview.textContent="Open preview";
