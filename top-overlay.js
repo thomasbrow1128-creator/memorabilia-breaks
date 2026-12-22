@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-winners-v5";
+const REVISION="top-pulls-v6";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -74,7 +74,7 @@ async function controller(){
    const rows=await res.json();if(!Array.isArray(rows))throw Error("Invalid response");
    if(token!==generation)return;
    latest=rows.slice(0,RECENT_WINS_LIMIT).map(w=>({user:clean(w.username,90).replace(/^@+/,""),item:clean(w.item,240)})).filter(w=>w.item);
-   dataStatus=latest.length+" recent wins ready";publish();
+   dataStatus=latest.length+" recent pulls ready";publish();
   }catch(e){if(token===generation){dataStatus=latest===null?"Waiting for Winners data":"Using last saved wins • retrying";console.warn("Top overlay lookup",e);}}
   finally{reading=false;info();if(readQueued&&token===generation){readQueued=false;refresh();}}
  }
@@ -92,7 +92,7 @@ async function controller(){
  button.onclick=async()=>{
   button.disabled=true;
   try{await begin();const url=new URL("top-overlay.html",location.href);url.searchParams.set("v",REVISION);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
-   const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Wins");
+   const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Pulls");
    const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 12% is painted. Leave your board and camera sources unchanged.");
    const field=node("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","Top Overlay Link");
    const details=node("p","","The real TKS logo rotates with the 5 newest prizes. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
@@ -118,7 +118,7 @@ function rotator(){
   const img=node("img","top-logo");img.src="logo.png";img.alt="TKS Breakz";img.decoding="async";
   const content=node("div","top-content");
   if(w){
-   const kicker=node("div","top-kicker","RECENT WINS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
+   const kicker=node("div","top-kicker","RECENT PULLS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
    const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.65:w.item.length>80?3.15:w.item.length>48?3.95:w.item.length>24?4.85:5.7)+"cqw";
    const user=node("div","top-user",w.user?"@"+w.user:"");content.append(kicker,item,user);
   }else{
