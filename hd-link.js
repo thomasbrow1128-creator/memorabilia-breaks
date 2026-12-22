@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-divisions-v2";
+const HD_REVISION="portrait-footer-v3";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -122,9 +122,9 @@ async function controller(){
    await begin();
    const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v",HD_REVISION);url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Premium Glass 60 FPS";
-   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Premium Glass link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
+   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Premium Glass link. Keep custom resolution 1080 × 1920 and 60 FPS. Move the Link source downward until its bottom edge meets the scene bottom; keep its scale unchanged. Keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
-   const tip=document.createElement("p");tip.textContent="The top 45% is reserved for your separate display and camera; board and chat use the remaining 55%. Keep this private link in LIVE Studio only. Connection: "+status;
+   const tip=document.createElement("p");tip.textContent="The board keeps its 30% height; the chat background now fills the bottom 30% of the Link source. Align the bottom edge with the bottom of your portrait scene. Keep this private link in LIVE Studio only. Connection: "+status;
    const diagnostic=document.createElement("p");diagnostic.className="hd-link-viewer-info";
    const actions=document.createElement("div");actions.className="hd-link-actions";
    const copy=document.createElement("button");copy.textContent="Copy link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
