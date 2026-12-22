@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-v6";
+const REVISION="top-pulls-ambient-v7";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -107,9 +107,9 @@ async function controller(){
  if(sessionStorage.getItem(active)==="1")begin().catch(console.warn);
 }
 function rotator(){
- const stage=document.querySelector("#top-stage"),progress=document.querySelector("#top-progress");
+ const stage=document.querySelector("#top-stage");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
- let rows=[],signature="",nextRows=null,nextSignature="",index=-1,timer,animation,first=true;
+ let rows=[],signature="",nextRows=null,nextSignature="",index=-1,timer,first=true;
  function slide(){
   if(nextRows!==null){rows=nextRows;signature=nextSignature;nextRows=null;index=first?-1:0;first=false;}
   else index=index<rows.length-1?index+1:-1;
@@ -126,7 +126,7 @@ function rotator(){
   }
   if(w)slideEl.append(content);else slideEl.append(img,content);stage.replaceChildren(slideEl);
   if(!reduced)slideEl.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
-  const duration=w?5500:4200;animation?.cancel();if(!reduced){animation=progress.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],{duration,fill:"forwards"});}clearTimeout(timer);timer=setTimeout(slide,duration);
+  const duration=w?5500:4200;clearTimeout(timer);timer=setTimeout(slide,duration);
  }
  stage.querySelector("img")?.decode().catch(()=>{});slide();
  return wins=>{const s=JSON.stringify(wins);if(s===signature){nextRows=null;nextSignature="";return;}if(s===nextSignature)return;nextRows=wins;nextSignature=s;if(rows.length===0&&wins.length&&first){clearTimeout(timer);slide();}};
