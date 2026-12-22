@@ -116,7 +116,7 @@ async function controller(){
    await begin();
    const url=new URL("broadcast-view.html",assetBase);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link";
-   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1920 × 1080. Keep this TKS control window open.";
+   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1080 × 960 (mobile board), then fit it full width below your camera. Keep this TKS control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
    const tip=document.createElement("p");tip.textContent="This private link shows the board only. Do not share it publicly. Connection: "+status;
    const actions=document.createElement("div");actions.className="hd-link-actions";
@@ -270,8 +270,9 @@ function renderFrame(data){
  }else{
   const signature=JSON.stringify([mode,data.cards]);
   if(signature!==lastCards||mode!==lastMode){
-   const columns=data.board==="teams"||(data.board==="sweet16"&&data.layout!=="matchups")?8:4;
-   const grid=node("div","hd-grid");grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";grid.style.gridTemplateRows="repeat("+Math.ceil(data.cards.length/columns)+",minmax(0,1fr))";
+   const isTeam=data.board==="teams"||(data.board==="sweet16"&&data.layout!=="matchups");
+   const columns=data.board==="divisions"?2:4;
+   const grid=node("div","hd-grid "+(isTeam?"team-grid":data.board==="divisions"?"division-grid":"pair-grid"));grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";grid.style.gridTemplateRows="repeat("+Math.max(1,Math.ceil(data.cards.length/columns))+",minmax(0,1fr))";
    for(const c of data.cards.slice(0,32))grid.append(cardView(c));
    frameHost.replaceChildren(grid);lastCards=signature;
   }
