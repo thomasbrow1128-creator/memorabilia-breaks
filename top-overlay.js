@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-winners-v2";
+const REVISION="top-winners-v3";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -92,7 +92,7 @@ async function controller(){
   button.disabled=true;
   try{await begin();const url=new URL("top-overlay.html",location.href);url.searchParams.set("v",REVISION);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Wins");
-   const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 10% is painted. Leave your board and camera sources unchanged.");
+   const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 12% is painted. Leave your board and camera sources unchanged.");
    const field=node("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","Top Overlay Link");
    const details=node("p","","The real TKS logo rotates with the 10 newest prizes. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
    const diagnostic=node("p","top-overlay-status");const actions=node("div","hd-link-actions");
@@ -117,13 +117,13 @@ function rotator(){
   const img=node("img","top-logo");img.src="logo.png";img.alt="TKS Breakz";img.decoding="async";
   const content=node("div","top-content");
   if(w){
-   const kicker=node("div","top-kicker","RECENT WINS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.append(count);
-   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>145?2.65:w.item.length>95?3.05:w.item.length>55?3.7:4.55)+"cqw";
+   const kicker=node("div","top-kicker","RECENT WINS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
+   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.25:w.item.length>80?2.75:w.item.length>48?3.35:w.item.length>24?4.05:4.9)+"cqw";
    const user=node("div","top-user",w.user?"@"+w.user:"");content.append(kicker,item,user);
   }else{
    content.append(node("div","top-brand-title","TKS BREAKZ"),node("div","top-brand-subtitle","THE FAMILY"));
   }
-  slideEl.append(img,content);stage.replaceChildren(slideEl);
+  if(w)slideEl.append(content);else slideEl.append(img,content);stage.replaceChildren(slideEl);
   if(!reduced)slideEl.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
   const duration=w?5500:4200;animation?.cancel();if(!reduced){animation=progress.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],{duration,fill:"forwards"});}clearTimeout(timer);timer=setTimeout(slide,duration);
  }
