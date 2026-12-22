@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-controller-clean";
+const HD_REVISION="portrait-glass-accent";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -87,7 +87,7 @@ async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
  const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link (Full Screen 60)";button.title="Copy the mobile 60 FPS broadcast link";controls.append(button);
  let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected",viewerInfo=null;
- function showViewerInfo(){const el=document.querySelector(".hd-link-viewer-info");if(!el)return;if(!viewerInfo||Date.now()-viewerInfo.seen>25000){el.textContent="Waiting for the new Link source to report its actual resolution…";return;}const v=viewerInfo,correct=v.width===1080&&v.height===1920;el.textContent="Latest viewer: "+v.width+" × "+v.height+" • "+(v.revision===HD_REVISION?"Controller Clean revision loaded":"Older revision")+" • "+(correct?"Correct native source resolution":"Not 1080 × 1920 (a browser preview reports its own window size).");}
+ function showViewerInfo(){const el=document.querySelector(".hd-link-viewer-info");if(!el)return;if(!viewerInfo||Date.now()-viewerInfo.seen>25000){el.textContent="Waiting for the new Link source to report its actual resolution…";return;}const v=viewerInfo,correct=v.width===1080&&v.height===1920;el.textContent="Latest viewer: "+v.width+" × "+v.height+" • "+(v.revision===HD_REVISION?"Premium Glass revision loaded":"Older revision")+" • "+(correct?"Correct native source resolution":"Not 1080 × 1920 (a browser preview reports its own window size).");}
  function acceptViewerInfo(value){if(!value||!Number.isInteger(value.width)||!Number.isInteger(value.height)||value.width<1||value.height<1||value.width>16384||value.height>16384||typeof value.revision!=="string"||value.revision.length>64)return;viewerInfo={width:value.width,height:value.height,revision:value.revision,seen:Date.now()};showViewerInfo();}
  const storage="tks-hd-link-v1",active="tks-hd-active-v1";
  async function getConfig(){
@@ -121,8 +121,8 @@ async function controller(){
   try{
    await begin();
    const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v",HD_REVISION);url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
-   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Controller Clean 60 FPS";
-   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Controller Clean link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
+   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Premium Glass 60 FPS";
+   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Premium Glass link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
    const tip=document.createElement("p");tip.textContent="The top 45% is reserved for your separate display and camera; board and chat use the remaining 55%. Keep this private link in LIVE Studio only. Connection: "+status;
    const diagnostic=document.createElement("p");diagnostic.className="hd-link-viewer-info";
@@ -195,9 +195,23 @@ function updateTicker(items,board){
  tickerTrack.replaceChildren(group);tickerGroup=group;runTicker();
  if(!tickerResize&&typeof ResizeObserver==="function"){tickerResize=new ResizeObserver(()=>runTicker());tickerResize.observe(tickerTrack.parentElement);}
 }
+/* Broadcast-only accent colours, drawn from the team uniforms.
+   Static CSS lighting leaves the logos' original shapes and colours intact. */
+const hdTeamAccent={
+ "Buffalo Bills":"66,133,214","Miami Dolphins":"32,196,191","New England Patriots":"116,165,220","New York Jets":"55,173,128",
+ "Baltimore Ravens":"139,112,218","Cincinnati Bengals":"245,121,56","Cleveland Browns":"240,118,44","Pittsburgh Steelers":"244,194,79",
+ "Houston Texans":"95,139,195","Indianapolis Colts":"66,141,229","Jacksonville Jaguars":"51,184,186","Tennessee Titans":"85,174,232",
+ "Denver Broncos":"245,133,62","Kansas City Chiefs":"232,78,83","Las Vegas Raiders":"168,184,205","Los Angeles Chargers":"67,185,244",
+ "Dallas Cowboys":"115,170,231","New York Giants":"76,132,222","Philadelphia Eagles":"52,173,166","Washington Commanders":"205,151,72",
+ "Chicago Bears":"236,121,65","Detroit Lions":"65,165,235","Green Bay Packers":"217,183,74","Minnesota Vikings":"168,124,231",
+ "Atlanta Falcons":"212,79,92","Carolina Panthers":"62,179,229","New Orleans Saints":"209,181,119","Tampa Bay Buccaneers":"226,86,72",
+ "Arizona Cardinals":"207,72,99","Los Angeles Rams":"68,144,237","San Francisco 49ers":"223,167,92","Seattle Seahawks":"127,193,86"
+};
+function broadcastAccent(image){const name=String(image?.alt||"").trim().toLowerCase();const match=Object.entries(hdTeamAccent).find(([team])=>name===team.toLowerCase()||name===team.split(" ").slice(-1)[0].toLowerCase());return match?.[1]||"91,160,225";}
 function cardView(c){
  const state=["open","taken","gold","bonus","reserved","rolling"].includes(c.state)?c.state:"open";
  const item=node("div","hd-card "+state),pics=node("div","hd-logos");for(const i of c.images||[])pics.append(makeImg(i));
+ if(state==="open"){item.style.setProperty("--hd-team-accent",broadcastAccent(c.images?.[0]));item.style.setProperty("--hd-team-accent2",broadcastAccent(c.images?.[1]||c.images?.[0]));}
  if(!pics.children.length)pics.append(node("strong","hd-fallback",c.target||"?"));
  if(state==="rolling"&&pics.children.length===1)pics.append(node("strong","hd-fallback","?"));
  item.append(pics);
