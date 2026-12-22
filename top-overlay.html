@@ -250,10 +250,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 @media(prefers-reduced-motion:reduce){.top-ambient{animation:none;opacity:.51}}
 /* Compact header: keep the original central safe zone and fit the full brand in 8%. */
 #top-stage{inset:.35cqw 25% .35cqw 31%}
-.brand-slide{flex-direction:row;gap:.7cqw}
-.brand-slide .top-logo{width:9.2cqw;height:9.2cqw;transform:scale(1.36)}
-.brand-slide .top-content{flex:0 1 auto;min-width:0;gap:.32cqw}
-.top-brand-title{font-size:4.85cqw;gap:.55cqw;letter-spacing:.015em;padding-right:.2cqw}
+#top-stage:has(.brand-slide){left:28%;right:28%}
+.brand-slide{flex-direction:column;gap:.2cqw;justify-content:center;align-items:center}
+.brand-slide .top-logo{width:11cqw;height:5cqw;transform:scale(1.65);flex:none}
+.brand-slide .top-content{flex:none;width:100%;min-width:0;align-items:center;gap:.25cqw}
+.top-brand-title{font-size:4.85cqw;gap:.55cqw;letter-spacing:.015em;padding-right:0}
 .top-brand-subtitle{font-size:1.8cqw;letter-spacing:.19em;gap:.65cqw}
 .top-brand-subtitle::before,.top-brand-subtitle::after{width:2.4cqw}
 .winner-slide .top-content{gap:.28cqw}
@@ -262,4 +263,4 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .top-counter{font-size:1.5cqw}
 .top-item{line-height:1.02;max-height:7.9cqw;padding:0 .15cqw}
 .top-user{font-size:2.35cqw;line-height:1.1}
-</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-compact-v9"></script></body></html>
+</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-centered-v10"></script></body></html>
