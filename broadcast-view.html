@@ -127,4 +127,36 @@ html.portrait-mode,body.portrait-mode{background:transparent}
 .hd-chat-logo img{position:relative;width:88%;height:88%;object-fit:contain;transform:scale(1.65);opacity:.86;filter:drop-shadow(0 .5cqw 1cqw #000b)}
 .hd-chat-bottomline{position:absolute;left:0;right:0;bottom:0;height:1.2%;background:linear-gradient(90deg,#132a40,#577b9a 65%,#d8b771 88%,#132a40);opacity:.55}
 
+
+/* Pixel-refined full-height scene: preserve the 45/30/25 geometry and all
+   board behavior. Slightly heavier outlines and larger type survive the
+   second downscale in the vertical LIVE Studio composition. */
+.portrait-mode #hd-display{gap:.34cqw;background:#071626}
+.portrait-mode #hd-score{border:2px solid #5b89ac;background:#173955;padding:0 1.25cqw}
+.portrait-mode #hd-title{font-size:2.95cqw;letter-spacing:.025em;font-weight:900}
+.portrait-mode #hd-count{font-size:2.3cqw;color:#ffe098;font-weight:900}
+.portrait-mode .hd-brand img{width:5cqw;height:88%}
+.portrait-mode .hd-grid{gap:.34cqw}
+.portrait-mode .hd-card{border:2px solid #467599;background:#143753;border-radius:.44cqw}
+.portrait-mode .hd-card.taken,.portrait-mode .hd-card.reserved{background:#263949;border-color:#657e91}
+.portrait-mode .hd-card.bonus,.portrait-mode .hd-card.rolling{border-color:#79c6f5}
+.portrait-mode .hd-card.gold{background:linear-gradient(145deg,#dba541,#805010);border-color:#ffdc81}
+.portrait-mode .hd-card::after{width:.7cqw;height:.7cqw;top:.45cqw;right:.45cqw}
+.portrait-mode .hd-grid.team-grid .hd-card{padding:.12cqw .5cqw;grid-template-columns:minmax(0,37%) minmax(0,1fr);gap:.3cqw}
+.portrait-mode .hd-grid.team-grid .hd-logos{align-self:stretch}
+.portrait-mode .hd-grid.team-grid .hd-card:not(.open):not(.reserved) .hd-user{font-size:2.2cqw;font-weight:900;line-height:1.01;-webkit-line-clamp:2}
+.portrait-mode .hd-card.open .hd-user,.portrait-mode .hd-card.reserved .hd-user{font-size:2.4cqw;font-weight:900;line-height:1.03}
+.portrait-mode .hd-card.reserved .hd-user{font-size:2.05cqw}
+.portrait-mode .hd-user{padding:0 .15cqw}
+.portrait-mode .hd-tag{font-size:1.7cqw;font-weight:800}
+.portrait-mode #hd-ticker{border:2px solid #527d9e;background:#102b42}
+.portrait-mode .hd-family{font-size:2.16cqw;letter-spacing:.015em}
+.portrait-mode .hd-ticker-item{font-size:2.26cqw;font-weight:650}
+.portrait-mode .hd-ticker-item strong{font-weight:900}
+.portrait-mode .hd-ticker-item img{height:3.7cqh}
+.portrait-mode #hd-chat-brand{border-top:3px solid #b5975d;background:radial-gradient(ellipse at 76% 41%,#1b3b58 0%,#10253b 28%,#091828 57%,#071320 100%)}
+.portrait-mode .hd-chat-logo::before{width:auto;height:92%;aspect-ratio:1;border:1px solid #83a6be38;box-shadow:0 0 0 1.05cqw #42688a19,0 0 0 2.25cqw #bca56c12}
+.portrait-mode .hd-chat-logo img{transform:scale(1.72);opacity:.96}
+.portrait-mode .hd-chat-accent{border-color:#749bc43d}
+
 </style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-accent"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=portrait-chat-55"></script></body></html>
