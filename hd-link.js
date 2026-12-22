@@ -117,7 +117,7 @@ async function controller(){
   button.disabled=true;
   try{
    await begin();
-   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-glass");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-controller-match");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Full Screen 60 FPS";
    const p=document.createElement("p");p.textContent="Copy this full-screen link to LIVE Studio. Add a Link source at 1080 × 1920 (enable Custom resolution), fit it to the entire vertical scene, and layer your camera behind it. The top 45% is transparent (10% separate overlay + 35% camera). The board takes the next 30%, with TKS chat branding in the bottom 25%. Keep the stream at 60 FPS and keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
@@ -180,10 +180,10 @@ function runTicker(){
  tickerAnimation=tickerTrack.animate([{transform:"translate3d("+(-distance)+"px,0,0)"},{transform:"translate3d(0,0,0)"}],{duration,iterations:Infinity,easing:"linear"});
  tickerAnimation.currentTime=oldProgress*duration;
 }
-function updateTicker(items){
- const sig=JSON.stringify(items);if(sig===lastTicker)return;lastTicker=sig;
+function updateTicker(items,board){
+ const sig=JSON.stringify([board,items]);if(sig===lastTicker)return;lastTicker=sig;
  const group=node("div","hd-ticker-group");
- for(const i of items){const item=node("span","hd-ticker-item");item.dataset.original="1";if(i.images?.length)item.append(makeImg(i.images[0]));item.append(node("span","",i.label),node("strong","",i.name));group.append(item);}
+ for(const i of items){const item=node("span","hd-ticker-item");item.dataset.original="1";if(i.images?.length)item.append(makeImg(i.images[0]));item.append(node("span","",i.label));if(board!=="giveaway")item.append(node("span","hd-claimed-by","CLAIMED BY"));item.append(node("strong","",i.name));group.append(item);}
  if(!items.length){const item=node("span","hd-ticker-item","Awaiting the first claim");item.dataset.original="1";group.append(item);}
  tickerTrack.replaceChildren(group);tickerGroup=group;runTicker();
  if(!tickerResize&&typeof ResizeObserver==="function"){tickerResize=new ResizeObserver(()=>runTicker());tickerResize.observe(tickerTrack.parentElement);}
@@ -303,12 +303,22 @@ function makeWheel(){
 function renderFrame(data){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
  if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
+ const display=document.getElementById("hd-display");
+ if(display.dataset.board!==data.board)display.dataset.board=data.board;
+ if(display.dataset.layout!==(data.layout||""))display.dataset.layout=data.layout||"";
  setText(scoreTitle,data.title||"");
- const count=data.count||"",scoreKey=data.board+":"+count;
+ const count=data.count||"",scoreKey=data.board+":"+(data.layout||"")+":"+count;
  if(scoreCount.dataset.rendered!==scoreKey){
   scoreCount.dataset.rendered=scoreKey;
   const countParts=/^(\d+)\s+OPEN\s*•\s*(\d+)\s+TAKEN$/i.exec(count);
-  if(countParts&&document.body.classList.contains("portrait-mode")){
+  const paidParts=data.board==="sweet16"&&/^(\d+)\s*\/\s*16\s+paid\s*•\s*(.*)$/i.exec(count);
+  scoreCount.classList.remove("hd-summary","hd-s16-summary");
+  if(paidParts&&document.body.classList.contains("portrait-mode")){
+   const paid=Number(paidParts[1]);
+   scoreCount.classList.add("hd-s16-summary");
+   scoreCount.replaceChildren(node("span","hd-s16-paid",paid+" / 16 paid"),node("span","hd-s16-phase",paidParts[2]));
+   scoreCount.parentElement.style.setProperty("--hd-progress",Math.min(100,Math.max(0,paid/16*100))+"%");
+  }else if(countParts&&document.body.classList.contains("portrait-mode")){
    const available=Number(countParts[1]),sold=Number(countParts[2]),total=available+sold;
    scoreCount.classList.add("hd-summary");
    scoreCount.replaceChildren(...[["available",available,"Available"],["sold",sold,"Sold"],["total",total,"Total"]].map(([cls,n,label])=>{const span=node("span",cls);span.append(node("b","",String(n)),document.createTextNode(label));return span;}));
@@ -343,7 +353,7 @@ function renderFrame(data){
  // Sync only the chat background motion; the board stays still and readable.
  const motion=["subtle","dynamic","vivid","still"].includes(data.motion)?data.motion:"subtle";
  if(document.body.dataset.motion!==motion)document.body.dataset.motion=motion;
- updateTicker(data.ticker||[]);
+ updateTicker(data.ticker||[],data.board);
 }
 if(document.getElementById("hd-display"))viewer();else controller();
 })();
