@@ -4,7 +4,7 @@
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent;color:#f7f9ff;font-family:Inter,"Segoe UI",Arial,sans-serif}
 body{display:grid;place-items:center}
 #tks-wins-overlay{position:relative;isolation:isolate;width:min(100vw,56.25vh);height:min(100vh,177.7778vw);container-type:size;overflow:hidden}
-.top-banner{position:absolute;inset:0 0 auto;height:12%;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#193957 0%,#102640 41%,#081728 84%);border:0}
+.top-banner{position:absolute;inset:0 0 auto;height:12%;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 20% 50%,#214773 0%,#102743 36%,#071422 77%);border-bottom:1px solid #caa25e}
 .top-banner::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(128deg,transparent 0 57%,#a7cff011 57.1% 68%,transparent 68.1%),linear-gradient(128deg,transparent 0 72%,#d4ac6020 72.1% 72.4%,transparent 72.5%);pointer-events:none}
 .top-banner::after{content:"";position:absolute;inset:1px 0 auto;height:1px;background:linear-gradient(90deg,transparent,#8cbce897 30%,#dabd80 60%,transparent);pointer-events:none}
 .top-orbit{position:absolute;z-index:-1;left:-10%;top:-70%;width:53%;height:190%;border:1px solid #6dacf04e;border-radius:50%;transform:rotate(-11deg);box-shadow:0 0 2cqw #4389df20;pointer-events:none}
@@ -244,11 +244,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .top-counter{font-family:"TKS Detail","Segoe UI",sans-serif;font-weight:700;font-size:1.65cqw}
 .top-item{font-family:"TKS Display","Arial Narrow","Segoe UI",sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.025em;line-height:1.06;color:#fff9ed;text-shadow:0 0 .72cqw #78bdff65,0 0 .32cqw #ffdfab36,0 1px 1px #010814b0;max-height:12cqw;padding:.12cqw .2cqw}
 .top-user{font-family:"TKS Detail","Segoe UI",sans-serif;font-weight:700;font-size:2.75cqw;color:#eac78b;letter-spacing:-.025em}
-/* Ambient blue light replaces the moving gold progress line. */
-.top-banner::before{inset:-40% -20%;background:radial-gradient(ellipse at 43% 45%,#5d9de63c 0%,#3172b220 32%,transparent 67%);opacity:.58;animation:top-ambient-light 13s ease-in-out infinite alternate;will-change:transform,opacity}
-.top-banner::after{content:none}
-.top-orbit{border-color:#6dacf02c;box-shadow:none}
-.top-orbit.gold{border-color:#8dbce31b}
-@keyframes top-ambient-light{0%{transform:translateX(-7%) scale(.96);opacity:.4}100%{transform:translateX(7%) scale(1.07);opacity:.73}}
-@media(prefers-reduced-motion:reduce){.top-banner::before{animation:none;opacity:.53}}
-</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-ambient-v7"></script></body></html>
+/* Soft illumination layer, with the original stationary gold trim retained. */
+.top-ambient{position:absolute;inset:-35% -17%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 48% 48%,#6aabf138 0%,#3172b21c 35%,transparent 67%);opacity:.52;animation:top-ambient-light 14s ease-in-out infinite alternate;will-change:transform,opacity}
+@keyframes top-ambient-light{0%{transform:translateX(-5%) scale(.97);opacity:.36}100%{transform:translateX(5%) scale(1.04);opacity:.7}}
+@media(prefers-reduced-motion:reduce){.top-ambient{animation:none;opacity:.51}}
+</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-ambient-v8"></script></body></html>
