@@ -94,15 +94,15 @@ html,body{background:#08182a}
 .hd-wheel-canvas{backface-visibility:hidden;transform:translate3d(0,0,0);will-change:transform}
 .hd-pointer{filter:none}
 
-/* Full-height mobile scene: 31% camera, 35% board, 34% chat-safe branding.
+/* Full-height mobile scene: 10% separate overlay, 35% camera, 30% board, 25% chat-safe branding.
    Keep the top genuinely transparent so LIVE Studio's camera can sit behind it. */
 #hd-scene{display:contents}
 #hd-chat-brand{display:none}
 html.portrait-mode,body.portrait-mode{background:transparent}
-.portrait-mode #hd-scene{display:grid;position:relative;isolation:isolate;overflow:hidden;width:min(100vw,56.25vh);height:min(100vh,177.7778vw);grid-template-rows:31% 35% 34%;container-type:size}
+.portrait-mode #hd-scene{display:grid;position:relative;isolation:isolate;overflow:hidden;width:min(100vw,56.25vh);height:min(100vh,177.7778vw);grid-template-rows:45% 30% 25%;container-type:size}
 .portrait-mode #hd-display{grid-row:2;width:100%;height:100%;padding:0;gap:.45cqw;grid-template-rows:7.9% minmax(0,1fr) 6.5%;background:#08182a}
 .portrait-mode #hd-display[hidden]{display:none}
-.portrait-mode #hd-wait{inset:31% 0 34%;background:#08182a;font-size:2.7cqw}
+.portrait-mode #hd-wait{inset:45% 0 25%;background:#08182a;font-size:2.7cqw}
 .portrait-mode #hd-score{margin:.45cqw .55cqw 0}
 .portrait-mode #hd-main{margin:0 .55cqw}
 .portrait-mode #hd-ticker{margin:0 .55cqw .45cqw}
@@ -127,4 +127,4 @@ html.portrait-mode,body.portrait-mode{background:transparent}
 .hd-chat-logo img{position:relative;width:88%;height:88%;object-fit:contain;transform:scale(1.65);opacity:.86;filter:drop-shadow(0 .5cqw 1cqw #000b)}
 .hd-chat-bottomline{position:absolute;left:0;right:0;bottom:0;height:1.2%;background:linear-gradient(90deg,#132a40,#577b9a 65%,#d8b771 88%,#132a40);opacity:.55}
 
-</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-accent"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=portrait-chat-1"></script></body></html>
+</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-accent"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=portrait-chat-55"></script></body></html>
