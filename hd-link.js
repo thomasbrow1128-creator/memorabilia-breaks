@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-glass-accent";
+const HD_REVISION="portrait-filled-v1";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -337,15 +337,15 @@ function renderFrame(data){
   if(paidParts&&document.body.classList.contains("portrait-mode")){
    const paid=Number(paidParts[1]);
    scoreCount.classList.add("hd-s16-summary");
-   scoreCount.replaceChildren(node("span","hd-s16-paid",paid+" / 16 paid"),node("span","hd-s16-phase",paidParts[2]));
+   scoreCount.replaceChildren(node("span","hd-s16-paid",paid+" / 16 filled"),node("span","hd-s16-phase",paidParts[2].replace(/\bpaid\s+spots?\b/gi,m=>m.replace(/^paid\s+/i,"")).replace(/\bpaid\b/gi,"filled")));
    scoreCount.parentElement.style.setProperty("--hd-progress",Math.min(100,Math.max(0,paid/16*100))+"%");
   }else if(countParts&&document.body.classList.contains("portrait-mode")){
    const available=Number(countParts[1]),sold=Number(countParts[2]),total=available+sold;
    scoreCount.classList.add("hd-summary");
-   scoreCount.replaceChildren(...[["available",available,"Available"],["sold",sold,"Sold"],["total",total,"Total"]].map(([cls,n,label])=>{const span=node("span",cls);span.append(node("b","",String(n)),document.createTextNode(label));return span;}));
+   scoreCount.replaceChildren(...[["available",available,"Available"],["sold",sold,"Filled"],["total",total,"Total"]].map(([cls,n,label])=>{const span=node("span",cls);span.append(node("b","",String(n)),document.createTextNode(label));return span;}));
    scoreCount.parentElement.style.setProperty("--hd-progress",(total?sold/total*100:0)+"%");
   }else{
-   scoreCount.classList.remove("hd-summary");setText(scoreCount,count.replace(/\bOPEN\b/gi,"LEFT"));scoreCount.parentElement.style.setProperty("--hd-progress","0%");
+   scoreCount.classList.remove("hd-summary");setText(scoreCount,count.replace(/\bOPEN\b/gi,"LEFT").replace(/\bpaid\s+spots?\b/gi,m=>m.replace(/^paid\s+/i,"")).replace(/\bpaid\b/gi,"filled"));scoreCount.parentElement.style.setProperty("--hd-progress","0%");
   }
  }
  const mode=data.board+":"+(data.layout||"");
