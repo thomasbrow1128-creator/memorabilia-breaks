@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-clarity-hd2";
+const HD_REVISION="portrait-controller-clean";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -87,7 +87,7 @@ async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
  const button=document.createElement("button");button.type="button";button.textContent="HD Broadcast Link (Full Screen 60)";button.title="Copy the mobile 60 FPS broadcast link";controls.append(button);
  let cfg,signer,connection,timer,sending=false,last="",lastSend=0,latest=null,status="Not connected",viewerInfo=null;
- function showViewerInfo(){const el=document.querySelector(".hd-link-viewer-info");if(!el)return;if(!viewerInfo||Date.now()-viewerInfo.seen>25000){el.textContent="Waiting for the new Link source to report its actual resolution…";return;}const v=viewerInfo,correct=v.width===1080&&v.height===1920;el.textContent="Latest viewer: "+v.width+" × "+v.height+" • "+(v.revision===HD_REVISION?"Clarity HD revision loaded":"Older revision")+" • "+(correct?"Correct native source resolution":"Not 1080 × 1920 (a browser preview reports its own window size).");}
+ function showViewerInfo(){const el=document.querySelector(".hd-link-viewer-info");if(!el)return;if(!viewerInfo||Date.now()-viewerInfo.seen>25000){el.textContent="Waiting for the new Link source to report its actual resolution…";return;}const v=viewerInfo,correct=v.width===1080&&v.height===1920;el.textContent="Latest viewer: "+v.width+" × "+v.height+" • "+(v.revision===HD_REVISION?"Controller Clean revision loaded":"Older revision")+" • "+(correct?"Correct native source resolution":"Not 1080 × 1920 (a browser preview reports its own window size).");}
  function acceptViewerInfo(value){if(!value||!Number.isInteger(value.width)||!Number.isInteger(value.height)||value.width<1||value.height<1||value.width>16384||value.height>16384||typeof value.revision!=="string"||value.revision.length>64)return;viewerInfo={width:value.width,height:value.height,revision:value.revision,seen:Date.now()};showViewerInfo();}
  const storage="tks-hd-link-v1",active="tks-hd-active-v1";
  async function getConfig(){
@@ -121,8 +121,8 @@ async function controller(){
   try{
    await begin();
    const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v",HD_REVISION);url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
-   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Clarity HD 60 FPS";
-   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Clarity HD link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
+   const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Controller Clean 60 FPS";
+   const p=document.createElement("p");p.textContent="Replace the URL in your existing LIVE Studio Link source with this new Controller Clean link. Keep its current placement and custom resolution 1080 × 1920; leave the stream at 60 FPS. The layout is unchanged. Keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
    const tip=document.createElement("p");tip.textContent="The top 45% is reserved for your separate display and camera; board and chat use the remaining 55%. Keep this private link in LIVE Studio only. Connection: "+status;
    const diagnostic=document.createElement("p");diagnostic.className="hd-link-viewer-info";
