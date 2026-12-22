@@ -117,7 +117,7 @@ async function controller(){
   button.disabled=true;
   try{
    await begin();
-   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-site-theme");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-logo-first");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Full Screen 60 FPS";
    const p=document.createElement("p");p.textContent="Copy this full-screen link to LIVE Studio. Add a Link source at 1080 × 1920 (enable Custom resolution), fit it to the entire vertical scene, and layer your camera behind it. The top 45% is transparent (10% separate overlay + 35% camera). The board takes the next 30%, with TKS chat branding in the bottom 25%. Keep the stream at 60 FPS and keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
@@ -193,8 +193,17 @@ function cardView(c){
  const item=node("div","hd-card "+state),pics=node("div","hd-logos");for(const i of c.images||[])pics.append(makeImg(i));
  if(!pics.children.length)pics.append(node("strong","hd-fallback",c.target||"?"));
  if(state==="rolling"&&pics.children.length===1)pics.append(node("strong","hd-fallback","?"));
- const footer=node("div","hd-user",c.name||c.label||"OPEN");item.append(pics,footer);
- if(c.name&&c.label&&["rolling","bonus","reserved"].includes(state))item.append(node("span","hd-tag",c.label));
+ item.append(pics);
+ if(state==="open"){
+  item.setAttribute("aria-label",([...(c.images||[]).map(i=>i.alt).filter(Boolean)].join(" / ")||c.target||"Team")+" — available");
+ }else{
+  const name=c.name||({taken:"TAKEN",gold:"TAKEN",bonus:"BONUS",reserved:"BONUS POOL",rolling:"DRAWING…"}[state]||"");
+  const footer=node("div","hd-user",name);
+  if(name.length>12)footer.classList.add("long-name");
+  if(name.length>22)footer.classList.add("very-long-name");
+  item.append(footer);
+  if(c.name&&c.label&&c.label!=="OPEN"&&["rolling","bonus","reserved"].includes(state))item.append(node("span","hd-tag",c.label));
+ }
  return item;
 }
 function makeWheel(){
@@ -294,7 +303,7 @@ function makeWheel(){
 function renderFrame(data){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
  if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
- setText(scoreTitle,data.title||"");setText(scoreCount,data.count||"");
+ setText(scoreTitle,data.title||"");setText(scoreCount,(data.count||"").replace(/\bOPEN\b/gi,"LEFT"));
  const mode=data.board+":"+(data.layout||"");
  if(data.board==="giveaway"){
   if(!wheelView||lastMode!==mode){wheelView?.dispose();wheelView=makeWheel();activeGrid=null;cardKeys=[];frameHost.replaceChildren(wheelView.region);}
@@ -303,7 +312,7 @@ function renderFrame(data){
   const signature=JSON.stringify([mode,data.cards]);
   if(signature!==lastCards||mode!==lastMode){
    const isTeam=data.board==="teams"||(data.board==="sweet16"&&data.layout!=="matchups");
-   const columns=data.board==="divisions"?2:4;
+   const columns=isTeam&&document.body.classList.contains("portrait-mode")?8:data.board==="divisions"?2:4;
    const cards=data.cards.slice(0,32);
    if(!activeGrid||mode!==lastMode||activeGrid.children.length!==cards.length){
     wheelView?.dispose();wheelView=null;
