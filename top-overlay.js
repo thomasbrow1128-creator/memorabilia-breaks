@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-winners-v3";
+const REVISION="top-winners-v4";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -118,10 +118,10 @@ function rotator(){
   const content=node("div","top-content");
   if(w){
    const kicker=node("div","top-kicker","RECENT WINS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
-   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.25:w.item.length>80?2.75:w.item.length>48?3.35:w.item.length>24?4.05:4.9)+"cqw";
+   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.65:w.item.length>80?3.15:w.item.length>48?3.95:w.item.length>24?4.85:5.7)+"cqw";
    const user=node("div","top-user",w.user?"@"+w.user:"");content.append(kicker,item,user);
   }else{
-   content.append(node("div","top-brand-title","TKS BREAKZ"),node("div","top-brand-subtitle","THE FAMILY"));
+   const title=node("div","top-brand-title");title.append(node("span","tks-title-word","TKS"),node("span","breakz-title-word","BREAKZ"));content.append(title,node("div","top-brand-subtitle","THE FAMILY"));
   }
   if(w)slideEl.append(content);else slideEl.append(img,content);stage.replaceChildren(slideEl);
   if(!reduced)slideEl.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
