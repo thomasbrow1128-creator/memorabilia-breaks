@@ -2,7 +2,8 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-winners-v4";
+const REVISION="top-winners-v5";
+const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -44,7 +45,7 @@ const clean=(s,n)=>String(s??"").trim().replace(/\s+/g," ").slice(0,n);
 const storage="tks-top-link-v1",active="tks-top-active-v1";
 async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
- const button=node("button","","Top Overlay Link");button.type="button";button.title="Logo and 10 latest winners • portrait 60 FPS";controls.append(button);
+ const button=node("button","","Top Overlay Link");button.type="button";button.title="Logo and 5 latest winners • portrait 60 FPS";controls.append(button);
  let cfg,signer,connection,watch,poll,heartbeat,latest=null,reading=false,sending=false,last="",lastSend=0,viewer=null,status="Not connected",dataStatus="Loading recent winners",starting=null,generation=0,readQueued=false;
  function info(){
   const d=document.querySelector(".top-overlay-status");if(!d)return;
@@ -67,12 +68,12 @@ async function controller(){
  async function refresh(){
   if(reading){readQueued=true;return;}reading=true;const token=generation;
   try{
-   const q=new URL(SB_URL+"/rest/v1/wins");q.searchParams.set("select","username,item");q.searchParams.set("order","won_at.desc,id.desc");q.searchParams.set("limit","10");q.searchParams.set("item","not.is.null");q.searchParams.append("item","neq.");
+   const q=new URL(SB_URL+"/rest/v1/wins");q.searchParams.set("select","username,item");q.searchParams.set("order","won_at.desc,id.desc");q.searchParams.set("limit",String(RECENT_WINS_LIMIT));q.searchParams.set("item","not.is.null");q.searchParams.append("item","neq.");
    const res=await fetch(q,{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},cache:"no-store"});
    if(!res.ok)throw Error("Winner lookup "+res.status);
    const rows=await res.json();if(!Array.isArray(rows))throw Error("Invalid response");
    if(token!==generation)return;
-   latest=rows.slice(0,10).map(w=>({user:clean(w.username,90).replace(/^@+/,""),item:clean(w.item,240)})).filter(w=>w.item);
+   latest=rows.slice(0,RECENT_WINS_LIMIT).map(w=>({user:clean(w.username,90).replace(/^@+/,""),item:clean(w.item,240)})).filter(w=>w.item);
    dataStatus=latest.length+" recent wins ready";publish();
   }catch(e){if(token===generation){dataStatus=latest===null?"Waiting for Winners data":"Using last saved wins • retrying";console.warn("Top overlay lookup",e);}}
   finally{reading=false;info();if(readQueued&&token===generation){readQueued=false;refresh();}}
@@ -94,7 +95,7 @@ async function controller(){
    const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Wins");
    const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 12% is painted. Leave your board and camera sources unchanged.");
    const field=node("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","Top Overlay Link");
-   const details=node("p","","The real TKS logo rotates with the 10 newest prizes. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
+   const details=node("p","","The real TKS logo rotates with the 5 newest prizes. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
    const diagnostic=node("p","top-overlay-status");const actions=node("div","hd-link-actions");
    const copy=node("button","","Copy link");copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=node("a","","Open preview");preview.href=url.href;preview.target="_blank";preview.rel="noopener";
@@ -141,7 +142,7 @@ async function viewer(){
   try{if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verifier,un64(payload.sig),enc.encode(payload.body)))return;
    const p=JSON.parse(payload.body);if(!Number.isFinite(p.time)||p.time<lastTime||Math.abs(Date.now()-p.time)>60000||!Array.isArray(p.wins))return;
    lastTime=p.time;lastReceived=Date.now();
-   render(p.wins.slice(0,10).filter(w=>w&&typeof w.item==="string").map(w=>({user:clean(w.user,90),item:clean(w.item,240)})).filter(w=>w.item));
+   render(p.wins.slice(0,RECENT_WINS_LIMIT).filter(w=>w&&typeof w.item==="string").map(w=>({user:clean(w.user,90),item:clean(w.item,240)})).filter(w=>w.item));
   }catch(e){console.warn("Top overlay frame",e);}
  },()=>connection.send("hello",viewport()),()=>{});
  setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",viewport());else connection.send("viewport",viewport());},5000);
