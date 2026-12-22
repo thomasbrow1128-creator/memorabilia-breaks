@@ -117,11 +117,11 @@ async function controller(){
   button.disabled=true;
   try{
    await begin();
-   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-chat-1");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
+   const url=new URL("broadcast-view.html",assetBase);url.searchParams.set("v","portrait-chat-55");url.searchParams.set("layout","portrait");url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link — Full Screen 60 FPS";
-   const p=document.createElement("p");p.textContent="Copy this full-screen link to LIVE Studio. Add a Link source at 1080 × 1920 (enable Custom resolution), fit it to the entire vertical scene, and layer your camera behind it. The top is transparent, board is above chat, and TKS branding fills the bottom. Keep the stream at 60 FPS and keep this control window open.";
+   const p=document.createElement("p");p.textContent="Copy this full-screen link to LIVE Studio. Add a Link source at 1080 × 1920 (enable Custom resolution), fit it to the entire vertical scene, and layer your camera behind it. The top 45% is transparent (10% separate overlay + 35% camera). The board takes the next 30%, with TKS chat branding in the bottom 25%. Keep the stream at 60 FPS and keep this control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
-   const tip=document.createElement("p");tip.textContent="The preview has a transparent camera area and a dedicated bottom area for chat. Keep this private link in LIVE Studio only. Connection: "+status;
+   const tip=document.createElement("p");tip.textContent="The top 45% is reserved for your separate display and camera; board and chat use the remaining 55%. Keep this private link in LIVE Studio only. Connection: "+status;
    const actions=document.createElement("div");actions.className="hd-link-actions";
    const copy=document.createElement("button");copy.textContent="Copy link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=document.createElement("a");preview.href=url.href;preview.target="_blank";preview.rel="noopener";preview.textContent="Open preview";
