@@ -108,7 +108,10 @@ async function controller(){
   if(connection)return;
   await getConfig();
   connection=connect(cfg.topic,(event)=>{if(event==="hello")publish(true);},()=>publish(true),s=>{status=s;button.dataset.status=s;button.title="HD broadcast: "+s;});
-  timer=setInterval(()=>publish(),250);sessionStorage.setItem(active,"1");button.classList.add("hd-link-active");
+  // Board data is event-like; do not send 60 identical snapshots per second.
+  // Sample the fast Sweet 16 reveal more closely without raising idle load.
+  let lastPoll=0;
+  timer=setInterval(()=>{const now=performance.now();const drawing=!!document.querySelector(".s16-matrix-reveal .rolling");if(drawing||now-lastPoll>=240){lastPoll=now;publish();}},80);sessionStorage.setItem(active,"1");button.classList.add("hd-link-active");
  }
  button.onclick=async()=>{
   button.disabled=true;
@@ -116,7 +119,7 @@ async function controller(){
    await begin();
    const url=new URL("broadcast-view.html",assetBase);url.hash=new URLSearchParams({channel:cfg.topic,key:b64(enc.encode(JSON.stringify(cfg.publicKey)))}).toString();
    const dialog=document.createElement("dialog");dialog.className="hd-link-dialog";const h=document.createElement("h2");h.textContent="HD Broadcast Link";
-   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1080 × 960 (mobile board), then fit it full width below your camera. Keep this TKS control window open.";
+   const p=document.createElement("p");p.textContent="Paste this link into LIVE Studio → Add source → Link. Set custom resolution to 1080 × 960 and 60 FPS if the source offers it. Set the stream to 1080 × 1920 at 60 FPS, then fit the board full width below your camera. Keep this TKS control window open.";
    const field=document.createElement("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","HD Broadcast Link");
    const tip=document.createElement("p");tip.textContent="This private link shows the board only. Do not share it publicly. Connection: "+status;
    const actions=document.createElement("div");actions.className="hd-link-actions";
@@ -134,13 +137,14 @@ async function viewer(){
  const params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
  if(!topic||!safeTopic(topic)||!key){wait.textContent="Open TKS Breakz and click HD Broadcast Link to create your display link.";return;}
  let verifier;try{verifier=await crypto.subtle.importKey("jwk",JSON.parse(dec.decode(un64(key))),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}catch{wait.textContent="Invalid broadcast link.";return;}
- let lastTime=0,lastReceived=0,connection;
+ let lastTime=0,lastReceived=0,connection,lastPayload="";
  connection=connect(topic,async(event,payload)=>{
   if(event!=="frame"||typeof payload?.body!=="string"||payload.body.length>110000||typeof payload.sig!=="string")return;
   try{
    if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verifier,un64(payload.sig),enc.encode(payload.body)))return;
    const p=JSON.parse(payload.body);if(!Number.isFinite(p.time)||p.time<lastTime||Math.abs(Date.now()-p.time)>60000)return;
-   lastTime=p.time;lastReceived=Date.now();wait.hidden=true;root.hidden=false;renderFrame(p.data);
+   lastTime=p.time;lastReceived=Date.now();if(!wait.hidden)wait.hidden=true;if(root.hidden)root.hidden=false;
+   const content=JSON.stringify(p.data);if(content!==lastPayload){lastPayload=content;renderFrame(p.data);}
   }catch(e){console.warn("HD frame could not render",e);}
  },()=>connection.send("hello",{}),s=>{if(!lastReceived)wait.textContent=s==="Connected"?"Waiting for your TKS control window…":s;});
  setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",{});if(lastReceived&&Date.now()-lastReceived>12000){wait.hidden=false;wait.textContent="Reconnecting to TKS Breakz…";} },3000);
@@ -148,15 +152,41 @@ async function viewer(){
 
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 let lastCards="",lastTicker="",lastMode="",wheelView=null,frameHost,scoreTitle,scoreCount,tickerTrack;
-function makeImg(i){const img=node("img");img.src=asset(i.src)||"logo.png";img.alt=i.alt||"";return img;}
+let activeGrid=null,cardKeys=[],tickerAnimation=null,tickerGroup=null,tickerResize=null,tickerDistance=0,tickerDuration=0;
+const setText=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+function makeImg(i){const img=node("img");img.decoding="async";img.src=asset(i.src)||"logo.png";img.alt=i.alt||"";return img;}
+function runTicker(){
+ if(!tickerGroup||!tickerTrack.isConnected)return;
+ const viewport=tickerTrack.parentElement,display=document.getElementById("hd-display");
+ const width=viewport.clientWidth;if(!width)return;
+ const original=tickerGroup.querySelectorAll("[data-original]");
+ if(!original.length)return;
+ // Repeat only when the content is shorter than the visible strip. Keep a single
+ // mirrored copy for a seamless compositor transform, not eight full lists.
+ tickerTrack.querySelector(".hd-ticker-copy")?.remove();
+ tickerGroup.querySelectorAll("[data-repeat]").forEach(n=>n.remove());
+ const originalWidth=tickerGroup.getBoundingClientRect().width;
+ const repeats=Math.max(1,Math.ceil(width/Math.max(originalWidth,1)));
+ for(let r=1;r<repeats;r++)for(const n of original){const clone=n.cloneNode(true);clone.removeAttribute("data-original");clone.dataset.repeat="1";tickerGroup.append(clone);}
+ const copy=tickerGroup.cloneNode(true);copy.classList.add("hd-ticker-copy");copy.setAttribute("aria-hidden","true");tickerTrack.append(copy);
+ const distance=tickerGroup.getBoundingClientRect().width;
+ const duration=distance/Math.max(display.clientWidth*.073,1)*1000;
+ // Preserve motion phase on resize or data changes, never animate layout.
+ const oldTime=Number(tickerAnimation?.currentTime)||0;
+ const oldProgress=tickerDuration?((oldTime%tickerDuration)/tickerDuration):0;
+ tickerAnimation?.cancel();tickerDistance=distance;tickerDuration=duration;
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches){tickerTrack.style.transform="none";return;}
+ tickerTrack.style.transform="";
+ tickerAnimation=tickerTrack.animate([{transform:"translate3d("+(-distance)+"px,0,0)"},{transform:"translate3d(0,0,0)"}],{duration,iterations:Infinity,easing:"linear"});
+ tickerAnimation.currentTime=oldProgress*duration;
+}
 function updateTicker(items){
  const sig=JSON.stringify(items);if(sig===lastTicker)return;lastTicker=sig;
- tickerTrack.replaceChildren();
  const group=node("div","hd-ticker-group");
- for(const i of items){const item=node("span","hd-ticker-item");if(i.images?.length)item.append(makeImg(i.images[0]));item.append(node("span","",i.label),node("strong","",i.name));group.append(item);}
- if(!items.length)group.append(node("span","hd-ticker-item","Awaiting the first claim"));
- const originals=[...group.children];for(let i=0;i<3;i++)for(const n of originals)group.append(n.cloneNode(true));
- tickerTrack.append(group,group.cloneNode(true));tickerTrack.style.animationDuration=Math.max(12,group.children.length*2)+"s";
+ for(const i of items){const item=node("span","hd-ticker-item");item.dataset.original="1";if(i.images?.length)item.append(makeImg(i.images[0]));item.append(node("span","",i.label),node("strong","",i.name));group.append(item);}
+ if(!items.length){const item=node("span","hd-ticker-item","Awaiting the first claim");item.dataset.original="1";group.append(item);}
+ tickerTrack.replaceChildren(group);tickerGroup=group;runTicker();
+ if(!tickerResize&&typeof ResizeObserver==="function"){tickerResize=new ResizeObserver(()=>runTicker());tickerResize.observe(tickerTrack.parentElement);}
 }
 function cardView(c){
  const state=["open","taken","gold","bonus","reserved","rolling"].includes(c.state)?c.state:"open";
@@ -169,7 +199,7 @@ function cardView(c){
 }
 function makeWheel(){
  const region=node("div","hd-giveaway"),left=node("div","hd-wheel-left"),holder=node("div","hd-wheel-holder"),canvas=node("canvas","hd-wheel-canvas");
- canvas.width=canvas.height=1680;const TAU=Math.PI*2,SIZE=560,R=SIZE/2,scale=canvas.width/SIZE,ctx=canvas.getContext("2d");
+ canvas.width=canvas.height=1120;const TAU=Math.PI*2,SIZE=560,R=SIZE/2,scale=canvas.width/SIZE,ctx=canvas.getContext("2d");
  const pointer=node("div","hd-pointer"),hub=node("div","hd-wheel-hub"),logo=node("img");logo.src="logo.png";logo.alt="TKS Breakz";const word=node("strong","","SPIN");hub.append(logo,word);holder.append(canvas,pointer,hub);
  const result=node("div","hd-wheel-result");left.append(holder,result);const people=node("div","hd-people");region.append(left,people);
    function ring(radius, width, colour){
@@ -241,44 +271,54 @@ function makeWheel(){
     }
   }
 
- let art="",spinKey="",animation=null,peopleKey="";
+ let art="",spinKey="",animation=null,peopleKey="",lastAngle=null;
  function update(w,list){
   if(!w)return;
   const s=JSON.stringify([w.artwork,w.winner]);if(s!==art){art=s;drawArtwork(w.artwork||[],w.winner||null);}
   const spin=w.spin,key=spin?String(spin.started):"";
   if(spin&&key!==spinKey){
-   if(animation)animation.cancel();
+   if(animation){animation.cancel();animation=null;}
    const elapsed=Math.max(0,Date.now()-spin.started);
    if(elapsed<spin.duration){
-    animation=canvas.animate([{transform:"rotate("+spin.from+"rad)"},{transform:"rotate("+spin.to+"rad)"}],{duration:spin.duration,easing:"cubic-bezier(.18,.03,.17,1)",fill:"forwards"});
+    animation=canvas.animate([{transform:"translate3d(0,0,0) rotate("+spin.from+"rad)"},{transform:"translate3d(0,0,0) rotate("+spin.to+"rad)"}],{duration:spin.duration,easing:"cubic-bezier(.18,.03,.17,1)",fill:"forwards"});
     animation.currentTime=elapsed;
-   }else canvas.style.transform="rotate("+spin.to+"rad)";
-  }else if(!spin){canvas.style.transform="rotate("+w.angle+"rad)";if(animation){animation.cancel();animation=null;}}
-  spinKey=key;word.textContent=spin?"SPINNING":"SPIN";result.textContent=w.result||"Ready to draw";result.classList.toggle("won",!!w.won);
+   }else canvas.style.transform="translate3d(0,0,0) rotate("+spin.to+"rad)";
+  }else if(!spin&&(lastAngle!==w.angle||spinKey)){
+   canvas.style.transform="translate3d(0,0,0) rotate("+w.angle+"rad)";if(animation){animation.cancel();animation=null;}lastAngle=w.angle;
+  }
+  spinKey=key;setText(word,spin?"SPINNING":"SPIN");setText(result,w.result||"Ready to draw");if(result.classList.contains("won")!==!!w.won)result.classList.toggle("won",!!w.won);
   const k=JSON.stringify(list);if(k!==peopleKey){peopleKey=k;people.replaceChildren(node("h2","","GIVEAWAY ENTRIES"));for(const p of list||[]){const line=node("div","hd-person");line.append(node("strong","",p.name),node("b","",String(p.count)));people.append(line);}}
  }
- return {region,update};
+ return {region,update,dispose:()=>{animation?.cancel();}};
 }
 function renderFrame(data){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
  if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
- scoreTitle.textContent=data.title||"";scoreCount.textContent=data.count||"";
+ setText(scoreTitle,data.title||"");setText(scoreCount,data.count||"");
  const mode=data.board+":"+(data.layout||"");
  if(data.board==="giveaway"){
-  if(!wheelView||lastMode!==mode){wheelView=makeWheel();frameHost.replaceChildren(wheelView.region);}
+  if(!wheelView||lastMode!==mode){wheelView?.dispose();wheelView=makeWheel();activeGrid=null;cardKeys=[];frameHost.replaceChildren(wheelView.region);}
   wheelView.update(data.wheel,data.people);
  }else{
   const signature=JSON.stringify([mode,data.cards]);
   if(signature!==lastCards||mode!==lastMode){
    const isTeam=data.board==="teams"||(data.board==="sweet16"&&data.layout!=="matchups");
    const columns=data.board==="divisions"?2:4;
-   const grid=node("div","hd-grid "+(isTeam?"team-grid":data.board==="divisions"?"division-grid":"pair-grid"));grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";grid.style.gridTemplateRows="repeat("+Math.max(1,Math.ceil(data.cards.length/columns))+",minmax(0,1fr))";
-   for(const c of data.cards.slice(0,32))grid.append(cardView(c));
-   frameHost.replaceChildren(grid);lastCards=signature;
+   const cards=data.cards.slice(0,32);
+   if(!activeGrid||mode!==lastMode||activeGrid.children.length!==cards.length){
+    wheelView?.dispose();wheelView=null;
+    activeGrid=node("div","hd-grid "+(isTeam?"team-grid":data.board==="divisions"?"division-grid":"pair-grid"));
+    activeGrid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";activeGrid.style.gridTemplateRows="repeat("+Math.max(1,Math.ceil(cards.length/columns))+",minmax(0,1fr))";
+    cardKeys=cards.map(c=>JSON.stringify(c));for(const c of cards)activeGrid.append(cardView(c));
+    frameHost.replaceChildren(activeGrid);
+   }else{
+    for(let n=0;n<cards.length;n++){const key=JSON.stringify(cards[n]);if(key!==cardKeys[n]){activeGrid.children[n].replaceWith(cardView(cards[n]));cardKeys[n]=key;}}
+   }
+   lastCards=signature;
   }
  }
  lastMode=mode;
- document.body.dataset.motion=["subtle","dynamic","vivid","still"].includes(data.motion)?data.motion:"subtle";
+ // The dedicated stream view stays static behind its GPU-animated ticker and wheel.
  updateTicker(data.ticker||[]);
 }
 if(document.getElementById("hd-display"))viewer();else controller();
