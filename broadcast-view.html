@@ -93,4 +93,38 @@ html,body{background:#08182a}
 .hd-ticker-group{flex:none}
 .hd-wheel-canvas{backface-visibility:hidden;transform:translate3d(0,0,0);will-change:transform}
 .hd-pointer{filter:none}
-</style></head><body data-motion="subtle"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=60fps-1"></script></body></html>
+
+/* Full-height mobile scene: 31% camera, 35% board, 34% chat-safe branding.
+   Keep the top genuinely transparent so LIVE Studio's camera can sit behind it. */
+#hd-scene{display:contents}
+#hd-chat-brand{display:none}
+html.portrait-mode,body.portrait-mode{background:transparent}
+.portrait-mode #hd-scene{display:grid;position:relative;isolation:isolate;overflow:hidden;width:min(100vw,56.25vh);height:min(100vh,177.7778vw);grid-template-rows:31% 35% 34%;container-type:size}
+.portrait-mode #hd-display{grid-row:2;width:100%;height:100%;padding:0;gap:.45cqw;grid-template-rows:7.9% minmax(0,1fr) 6.5%;background:#08182a}
+.portrait-mode #hd-display[hidden]{display:none}
+.portrait-mode #hd-wait{inset:31% 0 34%;background:#08182a;font-size:2.7cqw}
+.portrait-mode #hd-score{margin:.45cqw .55cqw 0}
+.portrait-mode #hd-main{margin:0 .55cqw}
+.portrait-mode #hd-ticker{margin:0 .55cqw .45cqw}
+.portrait-mode .hd-grid{gap:.42cqw}
+.portrait-mode .hd-grid.team-grid .hd-card{padding:.26cqw .65cqw;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:.55cqw}
+.portrait-mode .hd-grid.team-grid .hd-card:not(.open):not(.reserved) .hd-user{font-size:2.05cqw;line-height:1.02;-webkit-line-clamp:2}
+.portrait-mode .hd-card.open .hd-user,.portrait-mode .hd-card.reserved .hd-user{font-size:2.1cqw}
+.portrait-mode .hd-user{min-height:0;padding:.14cqw .15cqw}
+.portrait-mode .hd-tag{font-size:1.65cqw}
+.portrait-mode .hd-grid.team-grid .hd-card:has(.hd-tag){grid-template-rows:minmax(0,1fr) auto}
+.portrait-mode .hd-grid.division-grid .hd-logos,.portrait-mode .hd-grid.pair-grid .hd-logos{max-height:unset}
+.portrait-mode .hd-wheel-holder{width:min(100%,72cqh)}
+.portrait-mode .hd-wheel-result{padding:.7cqw .6cqw;font-size:2.45cqw;margin-top:.8cqw}
+.portrait-mode .hd-wheel-result.won{font-size:3cqw}
+.portrait-mode .hd-person{padding:.25cqw .75cqw;font-size:2.25cqw}
+.portrait-mode .hd-people{gap:.42cqw}
+.portrait-mode #hd-chat-brand{display:block;position:relative;grid-row:3;min-height:0;overflow:hidden;isolation:isolate;border-top:2px solid #b18d4e;background:radial-gradient(ellipse at 77% 32%,#1b3754 0%,#0c2035 33%,#081525 68%,#06101c 100%)}
+.portrait-mode #hd-chat-brand::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(126deg,transparent 0 36px,#8fbbe407 36px 37px,transparent 37px 74px),linear-gradient(145deg,transparent 0 70%,#b18d4e16 70% 70.5%,transparent 70.5% 75%,#4e83b326 75% 75.4%,transparent 75.4%);pointer-events:none}
+.hd-chat-accent{position:absolute;right:-6%;top:5%;width:57%;height:87%;border:1px solid #749bc42c;clip-path:polygon(15% 0,100% 0,100% 84%,85% 100%,0 100%,0 16%);background:linear-gradient(155deg,#4783b515,transparent 54%,#c8a36309);transform:skewX(-8deg);pointer-events:none}
+.hd-chat-logo{position:absolute;right:5%;top:17%;width:42%;height:62%;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden}
+.hd-chat-logo::before{content:"";position:absolute;width:88%;aspect-ratio:1;border:1px solid #b8cfea19;border-radius:50%;box-shadow:0 0 0 1.5cqw #42688a14,0 0 0 2.8cqw #bca56c0c}
+.hd-chat-logo img{position:relative;width:88%;height:88%;object-fit:contain;opacity:.86;filter:drop-shadow(0 .5cqw 1cqw #000b)}
+.hd-chat-bottomline{position:absolute;left:0;right:0;bottom:0;height:1.2%;background:linear-gradient(90deg,#132a40,#577b9a 65%,#d8b771 88%,#132a40);opacity:.55}
+
+</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-accent"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=portrait-chat-1"></script></body></html>
