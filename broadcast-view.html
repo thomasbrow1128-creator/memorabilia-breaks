@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • HD Broadcast</title><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • Mobile HD Broadcast</title><style>
 *{box-sizing:border-box}html,body{height:100%;width:100%;margin:0;overflow:hidden;background:#081426;font-family:Inter,Arial,system-ui,sans-serif;color:#f4f8ff}
 body{display:grid;place-items:center}
 #hd-display{position:relative;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);display:grid;grid-template-rows:7% minmax(0,1fr) 6%;gap:.6%;padding:.7%;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#214b77,#0a1930 72%);container-type:size}
@@ -31,4 +31,57 @@ body[data-motion="still"] #hd-display::after{animation:none}body[data-motion="su
 .hd-people{justify-content:flex-start;align-items:stretch;gap:.5cqw}.hd-people h2{font-size:1.7cqw;letter-spacing:.04em;color:#f5d88e;margin:.2cqw 0 .6cqw}.hd-person{display:flex;justify-content:space-between;align-items:center;gap:.5cqw;flex:1 1 0;min-height:0;background:#162c47;border:1px solid #729ccc33;border-radius:.35cqw;padding:.35cqw .8cqw;font-size:1.45cqw;overflow:hidden}.hd-person strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hd-person b{font-size:1.7cqw;color:#f5d88e}
 #hd-wait{position:absolute;z-index:5;inset:0;display:grid;place-items:center;text-align:center;padding:4vw;background:#081426;color:#c5e1f9;font-size:clamp(18px,3vw,40px);font-weight:700}#hd-wait[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){#hd-display::after,#hd-track{animation:none}}
-</style></head><body data-motion="subtle"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=1"></script></body></html>
+
+/* Permanent mobile broadcast canvas — 1080 × 960. Designed for a full-width
+   lower panel in a 1080 × 1920 vertical LIVE scene. */
+html,body{background:#08182a}
+#hd-display{width:min(100vw,112.5vh);height:min(100vh,88.8889vw);padding:0;grid-template-rows:7.3% minmax(0,1fr) 5.7%;gap:.65cqw;background:#08182a;border:none}
+#hd-display::before,#hd-display::after{display:none}
+#hd-score{margin:.6cqw .6cqw 0;border:1.5px solid #4b80a9;border-radius:.65cqw;background:linear-gradient(100deg,#193b5b,#102b46);padding:0 1.6cqw;box-shadow:none;gap:.8cqw}
+.hd-brand{gap:.9cqw;flex:0 1 auto}.hd-brand img{width:5.2cqw;height:5.8cqh;filter:none}
+#hd-title{font-size:2.8cqw;font-weight:900;letter-spacing:.02em;white-space:normal;line-height:1.06}
+#hd-count{font-size:2.25cqw;line-height:1.1;white-space:normal;overflow:visible;text-overflow:clip;flex:0 1 51%;color:#ffdd8a;overflow-wrap:normal}
+#hd-main{margin:0 .6cqw}
+.hd-grid{gap:.65cqw}
+.hd-card{border:1.5px solid #497a9f;border-radius:.65cqw;background:#153554;padding:.7cqw;box-shadow:none;gap:.4cqw}
+.hd-card::after{top:.65cqw;right:.65cqw;width:.65cqw;height:.65cqw;background:#71e1ba;box-shadow:none}
+.hd-card.taken,.hd-card.reserved{background:#26384a;border-color:#53687d}
+.hd-card.taken .hd-logos{filter:grayscale(1) brightness(.92)}
+.hd-card.bonus{background:#184263;border-color:#79c6f5}
+.hd-card.gold{background:linear-gradient(145deg,#dba541,#805010);border-color:#ffdc81}
+.hd-logos{gap:.4cqw}
+.hd-logos img{filter:none}
+.hd-user{font-size:2.65cqw;line-height:1.09;padding:.3cqw .2cqw;background:transparent;border-radius:0;color:#f8fbff;font-weight:850}
+.hd-card.open .hd-user,.hd-card.reserved .hd-user{font-size:2.15cqw;color:#a9efd9}
+.hd-card.reserved .hd-user{color:#c5d1df}
+.hd-card.gold .hd-user{background:#ffe599;border-radius:.3cqw;color:#432500}
+.hd-tag{font-size:1.9cqw;line-height:1.05;color:#b7e1ff}
+.hd-fallback{font-size:2.5cqw}
+.hd-grid.team-grid .hd-card{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);grid-template-rows:1fr;align-items:center;gap:.7cqw;padding:.55cqw .8cqw}
+.hd-grid.team-grid .hd-logos{height:100%;width:100%}
+.hd-grid.team-grid .hd-user{text-align:center;padding-right:.65cqw}
+.hd-grid.team-grid .hd-card:has(.hd-tag){grid-template-rows:minmax(0,1fr) auto}
+.hd-grid.team-grid .hd-tag{grid-column:2}
+.hd-grid.pair-grid .hd-logos{max-height:13cqh}
+.hd-grid.pair-grid .hd-user{font-size:2.65cqw}
+.hd-grid.division-grid .hd-card{padding:1cqw 1.5cqw}
+.hd-grid.division-grid .hd-logos{max-height:14cqh}
+.hd-grid.division-grid .hd-user{font-size:3cqw}
+#hd-ticker{margin:0 .6cqw .6cqw;border:1.5px solid #4b80a9;border-radius:.6cqw;background:#102c47}
+.hd-family{font-size:2.05cqw;letter-spacing:.025em;padding:0 .9cqw;gap:.55cqw;color:#ffdf94;background:#173855}
+.hd-family img{width:3.8cqw}
+.hd-ticker-item{font-size:2.15cqw;padding:0 1.4cqw;gap:.7cqw}
+.hd-ticker-item img{width:3.6cqw;height:4.1cqh}
+.hd-giveaway{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.7cqw}
+.hd-wheel-left,.hd-people{background:#102b46;border:1.5px solid #497a9f;border-radius:.65cqw;padding:1cqw}
+.hd-wheel-holder{width:100%;box-shadow:none}
+.hd-wheel-hub{box-shadow:0 0 0 .4cqw #0b192e}
+.hd-wheel-hub strong{font-size:2cqw}
+.hd-pointer{width:3.3cqw;height:3.4cqw;top:-1cqw}
+.hd-wheel-result{margin-top:1.5cqw;padding:1.4cqw .8cqw;font-size:2.8cqw}
+.hd-wheel-result.won{font-size:3.4cqw}
+.hd-people{gap:.75cqw}.hd-people h2{font-size:2.7cqw;margin:.4cqw 0 .8cqw}
+.hd-person{font-size:2.5cqw;padding:.7cqw 1cqw;background:#193953;border:1px solid #547a99;gap:.8cqw}
+.hd-person b{font-size:2.8cqw;flex:none}
+
+</style></head><body data-motion="subtle"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=2"></script></body></html>
