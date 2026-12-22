@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-winners-v1";
+const REVISION="top-winners-v2";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -113,7 +113,7 @@ function rotator(){
   if(nextRows!==null){rows=nextRows;signature=nextSignature;nextRows=null;index=first?-1:0;first=false;}
   else index=index<rows.length-1?index+1:-1;
   if(index>=rows.length)index=-1;
-  const w=index<0?null:rows[index],slide=node("div","top-slide "+(w?"winner-slide":"brand-slide"));
+  const w=index<0?null:rows[index],slideEl=node("div","top-slide "+(w?"winner-slide":"brand-slide"));
   const img=node("img","top-logo");img.src="logo.png";img.alt="TKS Breakz";img.decoding="async";
   const content=node("div","top-content");
   if(w){
@@ -123,8 +123,8 @@ function rotator(){
   }else{
    content.append(node("div","top-brand-title","TKS BREAKZ"),node("div","top-brand-subtitle","THE FAMILY"));
   }
-  slide.append(img,content);stage.replaceChildren(slide);
-  if(!reduced)slide.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
+  slideEl.append(img,content);stage.replaceChildren(slideEl);
+  if(!reduced)slideEl.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
   const duration=w?5500:4200;animation?.cancel();if(!reduced){animation=progress.animate([{transform:"scaleX(0)"},{transform:"scaleX(1)"}],{duration,fill:"forwards"});}clearTimeout(timer);timer=setTimeout(slide,duration);
  }
  stage.querySelector("img")?.decode().catch(()=>{});slide();
