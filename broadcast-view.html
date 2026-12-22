@@ -85,4 +85,12 @@ html,body{background:#08182a}
 .hd-person{font-size:2.5cqw;padding:.7cqw 1cqw;background:#193953;border:1px solid #547a99;gap:.8cqw}
 .hd-person b{font-size:2.8cqw;flex:none}
 
-</style></head><body data-motion="subtle"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=2"></script></body></html>
+/* 60 FPS: isolate static painting, move only the ticker and wheel via transforms. */
+#hd-display{isolation:isolate}
+#hd-main,.hd-card,.hd-people{contain:layout paint}
+.hd-ticker-window{contain:layout paint}
+#hd-track{animation:none;will-change:transform;transform:translate3d(0,0,0)}
+.hd-ticker-group{flex:none}
+.hd-wheel-canvas{backface-visibility:hidden;transform:translate3d(0,0,0);will-change:transform}
+.hd-pointer{filter:none}
+</style></head><body data-motion="subtle"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><script src="sb-client.js?v=28"></script><script src="hd-link.js?v=60fps-1"></script></body></html>
