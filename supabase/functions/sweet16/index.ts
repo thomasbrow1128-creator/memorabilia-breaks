@@ -7,7 +7,7 @@ const SHOP_CIPHER = Deno.env.get("PAIRS_SHOP_CIPHER")!;
 
 const LIVE = true;
 
-const PRODUCT_ID = "1732952415246258294";
+const PRODUCT_ID = "1732999258891915382";
 const TEAM_TARGETS = [
   {
     "abbr": "BUF",
