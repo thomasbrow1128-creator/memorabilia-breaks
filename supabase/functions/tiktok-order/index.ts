@@ -401,6 +401,10 @@ Deno.serve(async (req) => {
 
     // Sweet 16 has independent state and must never fall through to Teams.
     if (String(item?.product_id || "") === "1732952415246258294") {
+      unmatched.push("Sweet 16: retired product listing");
+      continue;
+    }
+    if (String(item?.product_id || "") === "1732999258891915382") {
       const codes=["BUF","MIA","NE","NYJ","BAL","CIN","CLE","PIT","HOU","IND","JAX","TEN","DEN","KC","LV","LAC","DAL","NYG","PHI","WAS","CHI","DET","GB","MIN","ATL","CAR","NO","TB","ARI","LAR","SF","SEA"];
       const v=norm(found.name);
       const full=TEAM_INDEX[v]||(codes.includes(v.toUpperCase())?TEAMS[codes.indexOf(v.toUpperCase())]:v==="bucs"?"Tampa Bay Buccaneers":v==="jags"?"Jacksonville Jaguars":"");
