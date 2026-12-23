@@ -36,7 +36,7 @@ async function getShopToken(){
 
 
 const money=(v:any)=>v===null||v===undefined||v===""?null:Number.isFinite(Number(v))?Number(v):null;
-const types:Record<string,string>={"1732906722534199414":"Pairs","1732629409374703734":"Teams","1732906729764262006":"Divisions","1732952415246258294":"Sweet 16"};
+const types:Record<string,string>={"1732906722534199414":"Pairs","1732629409374703734":"Teams","1732906729764262006":"Divisions","1732952415246258294":"Sweet 16","1732999258891915382":"Sweet 16"};
 
 async function db(path:string,method="GET",body?:unknown){const key=env("SUPABASE_SERVICE_ROLE_KEY");const r=await fetch(env("SUPABASE_URL")+"/rest/v1/"+path,{method,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw Error("Cache database error "+r.status);return await r.json()}
 Deno.serve(async(req)=>{
