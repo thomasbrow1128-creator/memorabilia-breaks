@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-iphone-safe-v11";
+const REVISION="top-pulls-low-card-v12";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -68,12 +68,12 @@ async function controller(){
  async function refresh(){
   if(reading){readQueued=true;return;}reading=true;const token=generation;
   try{
-   const q=new URL(SB_URL+"/rest/v1/wins");q.searchParams.set("select","username,item");q.searchParams.set("order","won_at.desc,id.desc");q.searchParams.set("limit",String(RECENT_WINS_LIMIT));q.searchParams.set("item","not.is.null");q.searchParams.append("item","neq.");
+   const q=new URL(SB_URL+"/rest/v1/wins");q.searchParams.set("select","username,item,team");q.searchParams.set("order","won_at.desc,id.desc");q.searchParams.set("limit",String(RECENT_WINS_LIMIT));q.searchParams.set("item","not.is.null");q.searchParams.append("item","neq.");
    const res=await fetch(q,{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},cache:"no-store"});
    if(!res.ok)throw Error("Winner lookup "+res.status);
    const rows=await res.json();if(!Array.isArray(rows))throw Error("Invalid response");
    if(token!==generation)return;
-   latest=rows.slice(0,RECENT_WINS_LIMIT).map(w=>({user:clean(w.username,90).replace(/^@+/,""),item:clean(w.item,240)})).filter(w=>w.item);
+   latest=rows.slice(0,RECENT_WINS_LIMIT).map(w=>({user:clean(w.username,90).replace(/^@+/,""),item:clean(w.item,240),team:clean(w.team,200)})).filter(w=>w.item);
    dataStatus=latest.length+" recent pulls ready";publish();
   }catch(e){if(token===generation){dataStatus=latest===null?"Waiting for Winners data":"Using last saved wins • retrying";console.warn("Top overlay lookup",e);}}
   finally{reading=false;info();if(readQueued&&token===generation){readQueued=false;refresh();}}
@@ -95,7 +95,7 @@ async function controller(){
    const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Pulls");
    const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 8% is painted (154 pixels at 1080 × 1920). Extend your camera up into the space freed by the shorter banner.");
    const field=node("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","Top Overlay Link");
-   const details=node("p","","The real TKS logo rotates with the 5 newest prizes. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
+   const details=node("p","","The real TKS logo rotates with a Recent Pulls intro and the 5 newest prizes, showing the winner and saved team artwork. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
    const diagnostic=node("p","top-overlay-status");const actions=node("div","hd-link-actions");
    const copy=node("button","","Copy link");copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=node("a","","Open preview");preview.href=url.href;preview.target="_blank";preview.rel="noopener";
@@ -106,30 +106,69 @@ async function controller(){
  };
  if(sessionStorage.getItem(active)==="1")begin().catch(console.warn);
 }
+/* Resolve artwork only from the saved winner's team/spot, not from the item or player name. */
+function pullTeams(target){
+ if(typeof TEAMS==="undefined"||typeof DIVISIONS==="undefined")return [];
+ const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+ const raw=clean(target,200);if(!raw)return [];
+ const whole=norm(raw),division=DIVISIONS.find(d=>norm(d.name)===whole);
+ if(division)return division.teams.slice(0,4);
+ const aliases={jags:"JAX",bucs:"TB",redskins:"WAS","washington redskins":"WAS","washington football team":"WAS"};
+ const seen=new Set(),found=[];
+ for(const part of raw.split(/\s*(?:[,\/+&|→–—;]|\s+and\s+|\s+vs\.?\s+)\s*/i)){
+  const n=norm(part).replace(/^(?:sweet 16|paid team|bonus team|matched team|paid|bonus|team)\s+/,"");
+  const t=TEAMS.find(t=>norm(t.city+" "+t.name)===n||norm(t.name)===n||norm(t.abbr)===n||aliases[n]===t.abbr);
+  if(t&&!seen.has(t.abbr)){found.push(t);seen.add(t.abbr);}
+ }
+ return found.slice(0,4);
+}
+function pullArtwork(target){
+ const teams=pullTeams(target),mark=node("div","pull-art"+(teams.length?" pull-art-"+teams.length:" pull-art-brand"));
+ if(!teams.length){const img=node("img","pull-mark");img.src="logo.png";img.alt="TKS Breakz";mark.append(img);return mark;}
+ for(const t of teams){
+  const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+  const img=node("img","pull-team-logo");img.alt=name;img.decoding="async";img.src="logos/"+slug+".png";
+  img.addEventListener("error",()=>{if(img.dataset.fallback)return;img.dataset.fallback="1";img.src="logo.png";img.alt="TKS Breakz";},{once:true});
+  mark.append(img);
+ }
+ return mark;
+}
 function rotator(){
  const stage=document.querySelector("#top-stage");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
- let rows=[],signature="",nextRows=null,nextSignature="",index=-1,timer,first=true;
+ let rows=[],signature="[]",nextRows=null,nextSignature="",index=-3,timer;
  function slide(){
-  if(nextRows!==null){rows=nextRows;signature=nextSignature;nextRows=null;index=first?-1:0;first=false;}
-  else index=index<rows.length-1?index+1:-1;
-  if(index>=rows.length)index=-1;
-  const w=index<0?null:rows[index],slideEl=node("div","top-slide "+(w?"winner-slide":"brand-slide"));
-  const img=node("img","top-logo");img.src="logo.png";img.alt="TKS Breakz";img.decoding="async";
+  const changed=nextRows!==null;
+  if(changed){rows=nextRows;signature=nextSignature;nextRows=null;nextSignature="";}
+  if(!rows.length)index=-2;
+  else if(changed)index=index===-2?-1:-2;
+  else if(index===-3||index>=rows.length-1)index=-2;
+  else index++;
+  const w=index>=0?rows[index]:null,intro=index===-1,brand=index===-2;
+  const slideEl=node("div","top-slide "+(brand?"brand-slide":intro?"pull-intro-slide":"winner-slide pull-detail-slide"));
   const content=node("div","top-content");
-  if(w){
-   const kicker=node("div","top-kicker","RECENT PULLS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
-   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.25:w.item.length>80?2.5:w.item.length>48?3.0:w.item.length>24?3.65:5.6)+"cqw";
-   content.append(item,kicker);
-  }else{
-   const title=node("div","top-brand-title");title.append(node("span","tks-title-word","TKS"),node("span","breakz-title-word","BREAKZ"));content.append(title,node("div","top-brand-subtitle","THE FAMILY"));
+  if(brand){
+   const img=node("img","top-logo");img.src="logo.png";img.alt="TKS Breakz";img.decoding="async";
+   const title=node("div","top-brand-title");title.append(node("span","tks-title-word","TKS"),node("span","breakz-title-word","BREAKZ"));
+   content.append(title,node("div","top-brand-subtitle","THE FAMILY"));slideEl.append(img,content);
+  }else if(intro){
+   const title=node("div","pull-intro-title","RECENT PULLS");
+   const sub=node("div","pull-intro-sub",rows.length===1?"LATEST HIT":rows.length+" LATEST HITS");
+   content.append(title,sub);slideEl.append(pullArtwork(""),content);
+  }else if(w){
+   const item=node("div","top-item",w.item);
+   item.style.fontSize=(w.item.length>125?1.85:w.item.length>80?2.0:w.item.length>45?2.15:w.item.length>25?2.35:w.item.length>19?3.25:3.8)+"cqw";
+   if(w.item.length>25)item.classList.add("pull-item-long");
+   const byline=node("div","pull-byline"),user=node("span","pull-name",w.user?"@"+w.user.replace(/^@+/,""):"");
+   const count=node("span","pull-count",String(index+1).padStart(2,"0")+"/"+String(rows.length).padStart(2,"0"));
+   byline.append(user,count);content.append(item,byline);slideEl.append(pullArtwork(w.team),content);
   }
-  if(w)slideEl.append(content);else slideEl.append(img,content);stage.replaceChildren(slideEl);
-  if(!reduced)slideEl.animate([{opacity:0,transform:"translateX(14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"cubic-bezier(.22,.61,.36,1)"});
-  const duration=w?5500:4200;clearTimeout(timer);timer=setTimeout(slide,duration);
+  stage.replaceChildren(slideEl);
+  if(!reduced)slideEl.animate([{opacity:0,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],{duration:360,easing:"cubic-bezier(.22,.61,.36,1)"});
+  clearTimeout(timer);timer=setTimeout(slide,brand?4200:intro?2800:5500);
  }
  stage.querySelector("img")?.decode().catch(()=>{});slide();
- return wins=>{const s=JSON.stringify(wins);if(s===signature){nextRows=null;nextSignature="";return;}if(s===nextSignature)return;nextRows=wins;nextSignature=s;if(rows.length===0&&wins.length&&first){clearTimeout(timer);slide();}};
+ return wins=>{const s=JSON.stringify(wins);if(s===signature){nextRows=null;nextSignature="";return;}if(s===nextSignature)return;nextRows=wins;nextSignature=s;};
 }
 async function viewer(){
  const render=rotator(),params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
@@ -142,7 +181,7 @@ async function viewer(){
   try{if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verifier,un64(payload.sig),enc.encode(payload.body)))return;
    const p=JSON.parse(payload.body);if(!Number.isFinite(p.time)||p.time<lastTime||Math.abs(Date.now()-p.time)>60000||!Array.isArray(p.wins))return;
    lastTime=p.time;lastReceived=Date.now();
-   render(p.wins.slice(0,RECENT_WINS_LIMIT).filter(w=>w&&typeof w.item==="string").map(w=>({user:clean(w.user,90),item:clean(w.item,240)})).filter(w=>w.item));
+   render(p.wins.slice(0,RECENT_WINS_LIMIT).filter(w=>w&&typeof w.item==="string").map(w=>({user:clean(w.user,90),item:clean(w.item,240),team:clean(w.team,200)})).filter(w=>w.item));
   }catch(e){console.warn("Top overlay frame",e);}
  },()=>connection.send("hello",viewport()),()=>{});
  setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",viewport());else connection.send("viewport",viewport());},5000);

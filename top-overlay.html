@@ -272,4 +272,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .winner-slide .top-kicker .top-logo{width:3.8cqw;height:3.05cqw;transform:scale(1.65);margin:0 .25cqw 0 0;filter:drop-shadow(0 0 .45cqw #9ac7ff50)}
 .winner-slide .top-counter{font-size:1.65cqw;letter-spacing:.025em;color:#b8cbe0}
 .winner-slide .top-kicker .top-counter::before{content:"";display:inline-block;vertical-align:middle;width:1px;height:1.4cqw;margin:0 .7cqw 0 .15cqw;background:#d6b67589}
-</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-iphone-safe-v11"></script></body></html>
+/* iPhone safe band: all pull content stays in the bottom 53% of this 8% header.
+   A single compact two-line card leaves the top clear for the phone's native UI. */
+#top-stage:has(.pull-intro-slide),#top-stage:has(.pull-detail-slide){top:47%;bottom:.35cqw;left:27%;right:25%}
+.pull-intro-slide,.pull-detail-slide{display:grid;grid-template-columns:8.3cqw minmax(0,1fr);gap:.9cqw;align-items:center;padding:0 .35cqw;justify-content:stretch;text-align:left}
+.pull-intro-slide .top-content,.pull-detail-slide .top-content{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:100%;min-width:0;min-height:0;gap:.21cqw;padding:0;border:0;overflow:hidden}
+.pull-art{display:grid;place-items:center;align-content:center;justify-content:center;gap:.14cqw;width:100%;height:100%;min-height:0;border-right:1px solid #d5b16b66;padding-right:.55cqw}
+.pull-art img{width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 1px 2px #0009)}
+.pull-art-1,.pull-art-brand{grid-template:5.65cqw / minmax(0,1fr)}
+.pull-art-brand .pull-mark{transform:scale(1.6);filter:drop-shadow(0 0 .55cqw #9ccfff70)}
+.pull-art-2{grid-template:4.3cqw / repeat(2,minmax(0,1fr))}
+.pull-art-3,.pull-art-4{grid-template:repeat(2,3.05cqw) / repeat(2,minmax(0,1fr))}
+.pull-intro-title{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:4.45cqw;font-weight:700;font-style:italic;letter-spacing:.08em;color:#fff3d5;text-shadow:0 0 .6cqw #ffd79044;line-height:.95;white-space:nowrap}
+.pull-intro-sub{font-family:"TKS Detail","Segoe UI",sans-serif;font-weight:700;font-size:1.65cqw;letter-spacing:.17em;color:#d8bd85;line-height:1.05;white-space:nowrap}
+.pull-detail-slide .top-item{display:block;align-self:auto;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-height:none;max-width:100%;width:100%;padding:0;line-height:1.03;letter-spacing:.01em;flex:none}
+.pull-detail-slide .top-item.pull-item-long{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+.pull-byline{display:flex;align-items:center;gap:.6cqw;width:100%;min-width:0;line-height:1.05}
+.pull-name{flex:1;min-width:0;font-family:"TKS Detail","Segoe UI",sans-serif;font-weight:700;font-size:2.05cqw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#efcb87}
+.pull-count{flex:none;font-family:"TKS Detail","Segoe UI",sans-serif;font-size:1.4cqw;letter-spacing:.06em;color:#bccde2;font-weight:700}
+</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="top-overlay.js?v=top-pulls-low-card-v12"></script></body></html>
