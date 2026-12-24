@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-centered-card-v15";
+const REVISION="top-pulls-blended-corners-v16";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -135,7 +135,7 @@ function pullArtwork(target){
 }
 /* One centered line at a time; the permanent top branding never moves. */
 function recentRenderer(){
- const host=document.querySelector("#top-recent-content"),count=document.querySelector("#top-pull-count");
+ const host=document.querySelector("#top-recent-content");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
  let rows=[],signature=null,index=0,timer;
  function show(){
@@ -149,9 +149,8 @@ function recentRenderer(){
     const user=node("span","top-recent-user","@"+win.user.replace(/^@+/,""));user.title=user.textContent;
     entry.append(node("span","top-recent-dot"),user);
    }
-   count.textContent=String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0");
   }else{
-   entry.append(pullArtwork(""),node("span","top-recent-label","RECENT PULLS"));count.textContent="LAST 5";
+   entry.append(pullArtwork(""),node("span","top-recent-label","RECENT PULLS"));
   }
   host.replaceChildren(entry);
   if(win&&!reduced&&rows.length>1)entry.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"});
