@@ -290,7 +290,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .pull-byline{display:flex;align-items:center;gap:.6cqw;width:100%;min-width:0;line-height:1.05}
 .pull-name{flex:1;min-width:0;font-family:"TKS Detail","Segoe UI",sans-serif;font-weight:700;font-size:2.05cqw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#efcb87}
 .pull-count{flex:none;font-family:"TKS Detail","Segoe UI",sans-serif;font-size:1.4cqw;letter-spacing:.06em;color:#bccde2;font-weight:700}
-/* Permanent centered branding and a single continuous sports ticker.
+/* Permanent centered branding and a slim bottom recent-pull display.
    All win information occupies the bottom strip; the visual center stays clear. */
 #top-stage,#top-stage:has(.brand-slide){inset:.18cqw 28% 3.25cqw;overflow:hidden}
 #top-stage .brand-slide{flex-direction:column;gap:.08cqw;align-items:center;justify-content:center}
@@ -298,18 +298,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #top-stage .brand-slide .top-content{gap:.08cqw;width:100%;align-items:center;justify-content:center}
 #top-stage .top-brand-title{font-size:3.9cqw;line-height:.95;letter-spacing:.035em;padding:0}
 #top-stage .top-brand-subtitle{font-size:1.45cqw;line-height:1.05;letter-spacing:.2em;gap:.65cqw}
-#top-pull-ticker{position:absolute;inset:auto .55cqw 0;height:3.02cqw;display:flex;align-items:center;isolation:isolate;overflow:hidden;border:1px solid #7199cf77;border-radius:.4cqw;background:linear-gradient(180deg,#14243cd9,#09172bd9);box-shadow:inset 0 1px 0 #d4e9ff14}
-.top-ticker-window{height:100%;width:100%;overflow:hidden;mask-image:linear-gradient(90deg,transparent 0%,#000 1.7%,#000 98.3%,transparent 100%);contain:layout paint}
-#top-ticker-track,.top-ticker-group{display:flex;align-items:center;width:max-content;height:100%;flex:none}
-#top-ticker-track{will-change:transform}
-#top-ticker-track.is-empty{width:100%;justify-content:center}
-.top-ticker-entry{display:flex;align-items:center;height:100%;gap:.6cqw;padding:0 1.4cqw;white-space:nowrap;flex:none;border-right:1px solid #7bafd460}
-.top-ticker-entry:after{content:"";width:.31cqw;height:.31cqw;margin-left:.4cqw;border-radius:50%;background:#e7bf78;box-shadow:0 0 .55cqw #e7bf7888;flex:none}
-.top-ticker-entry .pull-art{display:flex;align-items:center;justify-content:center;gap:.42cqw;width:auto;height:100%;padding:0;border:0;flex:none}
-.top-ticker-entry .pull-art img{height:2.19cqw;width:3.6cqw;object-fit:contain;filter:drop-shadow(0 1px 1px #000b)}
-.top-ticker-entry .pull-art-brand .pull-mark{transform:scale(1.48);filter:drop-shadow(0 0 .45cqw #80bfff66)}
-.top-ticker-label{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:2.05cqw;font-style:italic;font-weight:700;letter-spacing:.04em;line-height:1;color:#f8db9f}
-.top-ticker-prize{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:2.1cqw;line-height:1;font-weight:700;letter-spacing:.025em;text-transform:uppercase;color:#fff9ed;text-shadow:0 0 .5cqw #86baff46}
-.top-ticker-user{font-family:"TKS Detail","Segoe UI",sans-serif;font-size:2.1cqw;line-height:1.05;font-weight:750;color:#efca79}
-.top-ticker-entry.top-ticker-heading{background:linear-gradient(90deg,#17416a80,#102b45a0);gap:.8cqw;border-right-color:#ddbc7970}
-</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div><div id="top-pull-ticker" aria-label="Recent pulls ticker"><div class="top-ticker-window"><div id="top-ticker-track" class="is-empty"><div class="top-ticker-group"><span class="top-ticker-entry top-ticker-heading"><span class="top-ticker-label">RECENT PULLS</span></span></div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="top-overlay.js?v=top-pulls-slim-v14"></script></body></html>
+/* Compact, non-scrolling single-pull line. Same 3.02cqw height as the board ticker. */
+.top-corner{position:absolute;top:1.25cqw;display:flex;flex-direction:column;gap:.42cqw;width:21cqw;pointer-events:none;color:#afc4dc;line-height:1.05;z-index:0}
+.top-corner-left{left:2.8cqw;align-items:flex-start;padding-left:1.15cqw;border-left:1px solid #ddb979a0}
+.top-corner-right{right:2.8cqw;align-items:flex-end;text-align:right;padding-right:1.15cqw;border-right:1px solid #ddb979a0}
+.top-corner::after{content:"";width:8cqw;height:1px;background:linear-gradient(90deg,#e0b977b0,transparent)}
+.top-corner-right::after{transform:scaleX(-1)}
+.top-corner-kicker{font-family:"TKS Detail","Segoe UI",sans-serif;font-size:1.62cqw;font-weight:700;letter-spacing:.14em;color:#cbd8eb;white-space:nowrap}
+.top-corner-emphasis{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:3.05cqw;font-weight:700;letter-spacing:.09em;line-height:.96;color:#edcb87;text-shadow:0 0 .45cqw #f6d68b35}
+#top-recent-strip{position:absolute;inset:auto 18% 0;height:3.02cqw;display:flex;align-items:center;justify-content:center;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,transparent,#08192acc 12%,#132c46eb 50%,#08192acc 88%,transparent);border-top:1px solid #8ab0d42c}
+#top-recent-content{width:100%;height:100%;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0 1cqw}
+.top-recent-entry{height:100%;display:flex;align-items:center;justify-content:center;gap:.6cqw;max-width:100%;min-width:0;white-space:nowrap;flex:0 1 auto}
+.top-recent-entry .pull-art{display:flex;align-items:center;justify-content:center;gap:.25cqw;width:auto;height:100%;padding:0;border:0;flex:none}
+.top-recent-entry .pull-art img{height:2.19cqw;width:3.6cqw;object-fit:contain;filter:drop-shadow(0 1px 1px #000b)}
+.top-recent-entry .pull-art-3 img,.top-recent-entry .pull-art-4 img{width:2.6cqw}
+.top-recent-entry .pull-art-brand .pull-mark{transform:scale(1.4);filter:drop-shadow(0 0 .45cqw #80bfff66)}
+.top-recent-label{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:2.05cqw;font-style:italic;font-weight:700;letter-spacing:.07em;color:#f8db9f;white-space:nowrap}
+.top-recent-prize{font-family:"TKS Display","Arial Narrow",sans-serif;font-size:2.1cqw;line-height:1.05;font-weight:700;letter-spacing:.025em;text-transform:uppercase;color:#fff9ed;text-shadow:0 0 .5cqw #86baff46;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-recent-user{font-family:"TKS Detail","Segoe UI",sans-serif;font-size:2.1cqw;line-height:1.12;font-weight:750;color:#efca79;flex:0 1 auto;min-width:0;max-width:38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-recent-dot{width:.31cqw;height:.31cqw;border-radius:50%;background:#dcb76c;box-shadow:0 0 .38cqw #e7bf7866;flex:none}
+</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div><div class="top-corner top-corner-left" aria-hidden="true"><span class="top-corner-emphasis">NFL</span><span class="top-corner-kicker">MEMORABILIA</span></div><div class="top-corner top-corner-right" aria-hidden="true"><span class="top-corner-kicker">RECENT PULLS</span><span class="top-corner-emphasis" id="top-pull-count">LAST 5</span></div><div id="top-recent-strip" aria-label="Recent pull"><div id="top-recent-content"><div class="top-recent-entry"><span class="top-recent-label">RECENT PULLS</span></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="top-overlay.js?v=top-pulls-centered-card-v15"></script></body></html>

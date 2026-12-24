@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-slim-v14";
+const REVISION="top-pulls-centered-card-v15";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -45,7 +45,7 @@ const clean=(s,n)=>String(s??"").trim().replace(/\s+/g," ").slice(0,n);
 const storage="tks-top-link-v1",active="tks-top-active-v1";
 async function controller(){
  const controls=document.querySelector(".broadcast-controls");if(!controls)return;
- const button=node("button","","Top Overlay Link");button.type="button";button.title="Centered logo and rolling Recent Pulls • portrait 60 FPS";controls.append(button);
+ const button=node("button","","Top Overlay Link");button.type="button";button.title="Centered branding and Recent Pulls • portrait 60 FPS";controls.append(button);
  let cfg,signer,connection,watch,poll,heartbeat,latest=null,reading=false,sending=false,last="",lastSend=0,viewer=null,status="Not connected",dataStatus="Loading recent winners",starting=null,generation=0,readQueued=false;
  function info(){
   const d=document.querySelector(".top-overlay-status");if(!d)return;
@@ -95,7 +95,7 @@ async function controller(){
    const dialog=node("dialog","hd-link-dialog");const h=node("h2","","Top Overlay — Logo & Recent Pulls");
    const p=node("p","","Add this as a separate LIVE Studio Link source at 1080 × 1920. Align it with the full portrait scene; only the top 8% is painted (154 pixels at 1080 × 1920). Extend your camera up into the space freed by the shorter banner.");
    const field=node("input");field.readOnly=true;field.value=url.href;field.setAttribute("aria-label","Top Overlay Link");
-   const details=node("p","","The centered TKS logo stays visible while a continuous ticker scrolls the 5 newest prizes, showing the winner and saved team artwork. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
+   const details=node("p","","The centered TKS logo stays visible while the 5 newest prizes rotate in one compact centered line with winner and saved team artwork. Keep this controller open. The overlay automatically follows the Winners page and omits tracking and shipping details.");
    const diagnostic=node("p","top-overlay-status");const actions=node("div","hd-link-actions");
    const copy=node("button","","Copy link");copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent="Copied!";}catch{field.focus();field.select();copy.textContent="Press Ctrl+C";}};
    const preview=node("a","","Open preview");preview.href=url.href;preview.target="_blank";preview.rel="noopener";
@@ -133,52 +133,39 @@ function pullArtwork(target){
  }
  return mark;
 }
-function tickerRenderer(){
- const track=document.querySelector("#top-ticker-track"),viewport=track.parentElement;
- let group=null,animation=null,duration=0,signature=null,pendingFrame=0,hasWins=false;
- function entry(w){
-  const item=node("div","top-ticker-entry"+(w?"":" top-ticker-heading"));item.dataset.original="1";
-  item.append(pullArtwork(w?.team||""));
-  if(w){
-   item.append(node("span","top-ticker-prize",w.item));
-   if(w.user)item.append(node("span","top-ticker-user","@"+w.user.replace(/^@+/,"")));
-  }else item.append(node("span","top-ticker-label","RECENT PULLS"));
-  return item;
+/* One centered line at a time; the permanent top branding never moves. */
+function recentRenderer(){
+ const host=document.querySelector("#top-recent-content"),count=document.querySelector("#top-pull-count");
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ let rows=[],signature=null,index=0,timer;
+ function show(){
+  clearTimeout(timer);
+  const win=rows[index],entry=node("div","top-recent-entry");
+  if(win){
+   entry.append(pullArtwork(win.team));
+   const prize=node("span","top-recent-prize",win.item);prize.title=win.item;
+   entry.append(prize);
+   if(win.user){
+    const user=node("span","top-recent-user","@"+win.user.replace(/^@+/,""));user.title=user.textContent;
+    entry.append(node("span","top-recent-dot"),user);
+   }
+   count.textContent=String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0");
+  }else{
+   entry.append(pullArtwork(""),node("span","top-recent-label","RECENT PULLS"));count.textContent="LAST 5";
+  }
+  host.replaceChildren(entry);
+  if(win&&!reduced&&rows.length>1)entry.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"});
+  if(rows.length>1)timer=setTimeout(()=>{index=(index+1)%rows.length;show();},5500);
  }
- function run(){
-  pendingFrame=0;
-  if(!hasWins||!group||!viewport.clientWidth)return;
-  const oldTime=Number(animation?.currentTime)||0,phase=duration?((oldTime%duration)/duration):0;
-  animation?.cancel();animation=null;
-  track.querySelector(".top-ticker-copy")?.remove();
-  group.querySelectorAll("[data-repeat]").forEach(n=>n.remove());
-  const originals=Array.from(group.querySelectorAll("[data-original]"));
-  const baseWidth=group.getBoundingClientRect().width;if(!baseWidth||!originals.length)return;
-  const repeats=Math.max(1,Math.ceil(viewport.clientWidth/baseWidth));
-  for(let k=1;k<repeats;k++)for(const n of originals){const clone=n.cloneNode(true);clone.removeAttribute("data-original");clone.dataset.repeat="1";group.append(clone);}
-  const copy=group.cloneNode(true);copy.classList.add("top-ticker-copy");copy.setAttribute("aria-hidden","true");track.append(copy);
-  const distance=group.getBoundingClientRect().width;
-  duration=distance/Math.max(viewport.clientWidth*.085,1)*1000;
-  animation=track.animate([{transform:"translate3d("+(-distance)+"px,0,0)"},{transform:"translate3d(0,0,0)"}],{duration,iterations:Infinity,easing:"linear"});
-  animation.currentTime=phase*duration;
- }
- function schedule(){if(!pendingFrame)pendingFrame=requestAnimationFrame(run);}
  function render(wins){
   const s=JSON.stringify(wins);if(s===signature)return;signature=s;
-  animation?.cancel();animation=null;duration=0;
-  hasWins=wins.length>0;
-  group=node("div","top-ticker-group");group.append(entry(null));for(const w of wins)group.append(entry(w));
-  track.replaceChildren(group);track.classList.toggle("is-empty",!hasWins);
-  if(hasWins)schedule();
+  rows=wins;index=0;show();
  }
- if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(schedule);observer.observe(viewport);}
- if(document.fonts?.ready)document.fonts.ready.then(schedule);
- window.addEventListener("resize",schedule);
  render([]);
  return render;
 }
 async function viewer(){
- const render=tickerRenderer(),params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
+ const render=recentRenderer(),params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
  if(!topic||!safeTopic(topic)||!key)return;
  let verifier;try{verifier=await crypto.subtle.importKey("jwk",JSON.parse(dec.decode(un64(key))),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}catch{return;}
  let lastTime=0,lastReceived=0,connection;
