@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-footer-v3";
+const HD_REVISION="portrait-titans-v4";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -217,7 +217,7 @@ function divisionTeamImages(target){
  if(!d)return [];
  return d.teams.map(t=>{
   const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-  return {src:"logos/"+slug+".png",alt:name,abbr:t.abbr};
+  return {src:t.abbr==="TEN"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":"logos/"+slug+".png",alt:name,abbr:t.abbr};
  });
 }
 function divisionCardView(c){

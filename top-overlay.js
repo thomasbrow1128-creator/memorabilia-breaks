@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-ticker-v13";
+const REVISION="top-pulls-slim-v14";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -127,7 +127,7 @@ function pullArtwork(target){
  if(!teams.length){const img=node("img","pull-mark");img.src="logo.png";img.alt="TKS Breakz";mark.append(img);return mark;}
  for(const t of teams){
   const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-  const img=node("img","pull-team-logo");img.alt=name;img.decoding="async";img.src="logos/"+slug+".png";
+  const img=node("img","pull-team-logo");img.alt=name;img.decoding="async";img.src=t.abbr==="TEN"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":"logos/"+slug+".png";
   img.addEventListener("error",()=>{if(img.dataset.fallback)return;img.dataset.fallback="1";img.src="logo.png";img.alt="TKS Breakz";},{once:true});
   mark.append(img);
  }
