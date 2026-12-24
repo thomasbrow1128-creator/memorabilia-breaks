@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-centered-v10";
+const REVISION="top-pulls-iphone-safe-v11";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -119,8 +119,8 @@ function rotator(){
   const content=node("div","top-content");
   if(w){
    const kicker=node("div","top-kicker","RECENT PULLS");const count=node("span","top-counter",String(index+1).padStart(2,"0")+" / "+String(rows.length).padStart(2,"0"));kicker.prepend(img);kicker.append(count);
-   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.45:w.item.length>80?2.6:w.item.length>48?3.3:w.item.length>24?3.7:5.5)+"cqw";
-   const user=node("div","top-user",w.user?"@"+w.user:"");content.append(kicker,item,user);
+   const item=node("div","top-item",w.item);item.style.fontSize=(w.item.length>125?2.25:w.item.length>80?2.5:w.item.length>48?3.0:w.item.length>24?3.65:5.6)+"cqw";
+   content.append(item,kicker);
   }else{
    const title=node("div","top-brand-title");title.append(node("span","tks-title-word","TKS"),node("span","breakz-title-word","BREAKZ"));content.append(title,node("div","top-brand-subtitle","THE FAMILY"));
   }

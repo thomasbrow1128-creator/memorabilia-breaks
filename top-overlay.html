@@ -263,4 +263,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .top-counter{font-size:1.5cqw}
 .top-item{line-height:1.02;max-height:7.9cqw;padding:0 .15cqw}
 .top-user{font-size:2.35cqw;line-height:1.1}
-</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-centered-v10"></script></body></html>
+/* Mobile notch clearance: keep the purchase name and the logo/RECENT PULLS
+   signature in the lower part of the 8% banner. The brand slide is unchanged. */
+#top-stage:has(.winner-slide){top:26%;bottom:.45cqw;left:28%;right:28%}
+.winner-slide .top-content{height:100%;display:grid;grid-template-rows:minmax(0,1fr) 3.15cqw;gap:.24cqw;align-items:center;justify-items:center}
+.winner-slide .top-item{align-self:end;max-height:100%;line-height:1.03;letter-spacing:.025em}
+.winner-slide .top-kicker{align-self:end;gap:.68cqw;line-height:1;font-size:1.94cqw;letter-spacing:.12em;color:#efcc88}
+.winner-slide .top-kicker .top-logo{width:3.8cqw;height:3.05cqw;transform:scale(1.65);margin:0 .25cqw 0 0;filter:drop-shadow(0 0 .45cqw #9ac7ff50)}
+.winner-slide .top-counter{font-size:1.65cqw;letter-spacing:.025em;color:#b8cbe0}
+.winner-slide .top-kicker .top-counter::before{content:"";display:inline-block;vertical-align:middle;width:1px;height:1.4cqw;margin:0 .7cqw 0 .15cqw;background:#d6b67589}
+</style></head><body><div id="tks-wins-overlay"><section class="top-banner" aria-label="TKS Breakz recent pulls"><div class="top-ambient" aria-hidden="true"></div><div class="top-orbit"></div><div class="top-orbit gold"></div><div id="top-stage"><div class="top-slide brand-slide"><img class="top-logo" src="logo.png" alt="TKS Breakz"><div class="top-content"><div class="top-brand-title"><span class="tks-title-word">TKS</span><span class="breakz-title-word">BREAKZ</span></div><div class="top-brand-subtitle">THE FAMILY</div></div></div></div></section></div><script src="sb-client.js?v=28"></script><script src="top-overlay.js?v=top-pulls-iphone-safe-v11"></script></body></html>
