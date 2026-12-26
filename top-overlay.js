@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const REVISION="top-pulls-logo-glint-v21";
+const REVISION="top-recent-hits-intro-v22";
 const RECENT_WINS_LIMIT=5;
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
@@ -140,7 +140,7 @@ function recentRenderer(){
  let rows=[],signature=null,index=0,timer;
  function show(){
   clearTimeout(timer);
-  const win=rows[index],entry=node("div","top-recent-entry");
+  const win=index===0?null:rows[index-1],entry=node("div","top-recent-entry");
   if(win){
    entry.append(pullArtwork(win.team));
    const prize=node("span","top-recent-prize",win.item);prize.title=win.item;
@@ -150,11 +150,11 @@ function recentRenderer(){
     entry.append(node("span","top-recent-dot"),user);
    }
   }else{
-   entry.append(pullArtwork(""),node("span","top-recent-label","RECENT PULLS"));
+   entry.append(node("span","top-recent-label","RECENT HITS"));
   }
   host.replaceChildren(entry);
-  if(win&&!reduced&&rows.length>1)entry.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"});
-  if(rows.length>1)timer=setTimeout(()=>{index=(index+1)%rows.length;show();},5500);
+  if(!reduced&&rows.length>0)entry.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"});
+  if(rows.length>0)timer=setTimeout(()=>{index=(index+1)%(rows.length+1);show();},win?5500:3000);
  }
  function render(wins){
   const s=JSON.stringify(wins);if(s===signature)return;signature=s;
