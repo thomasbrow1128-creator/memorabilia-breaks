@@ -1,0 +1,19 @@
+/* Buyback ledger - matches the existing navy, Carolina-blue and gold desk theme. */
+.buybacks-dashboard{display:grid;gap:16px;width:100%;padding:4px 0 12px;color:#eaf2ff}
+.buybacks-summary{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px}
+.buybacks-stat{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:18px 20px;border:1px solid #7bafd44d;border-radius:12px;background:linear-gradient(132deg,#18324de6,#101d32eb);min-width:0;box-shadow:0 8px 22px #0003}
+.buybacks-stat span{font-size:12px;font-weight:700;color:#b4c9e0}
+.buybacks-stat strong{font-size:clamp(20px,3vw,34px);font-variant-numeric:tabular-nums;line-height:1.1;overflow-wrap:anywhere}
+.buybacks-primary{border-color:#d8b56b90;background:radial-gradient(ellipse at top left,#41453750,transparent 75%),linear-gradient(135deg,#14314e,#101e31)}
+.buybacks-primary strong{color:#edcd87}.buybacks-form{margin:0}
+.buybacks-fields{display:grid;grid-template-columns:minmax(200px,2fr) minmax(140px,1fr) auto;gap:12px;align-items:end}
+.buybacks-fields .creditinput{width:100%;box-sizing:border-box}.buybacks-add,.buybacks-refresh{font:inherit;font-weight:750;cursor:pointer;border-radius:8px;padding:10px 16px;border:1px solid #7bafd477;color:#eaf4ff;background:#1d3858}
+.buybacks-add{color:#091b2e;background:linear-gradient(135deg,#e9ce91,#c7a15e);border-color:#e2bd76;min-height:42px}
+.buybacks-add:disabled,.buybacks-refresh:disabled{opacity:.55;cursor:not-allowed}
+.buybacks-list-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.buybacks-list-header h3{margin:0;font-size:18px}.buybacks-status{font-size:13px;min-height:1em;color:#b9d2e8}
+.buybacks-list{display:grid;gap:15px}.buybacks-group{display:grid;gap:7px}.buybacks-group h4{margin:0 0 2px;font-size:12px;color:#bdcfe3;letter-spacing:.06em;text-transform:uppercase}
+.buybacks-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,auto) minmax(180px,auto);gap:18px;align-items:center;padding:14px 16px;border:1px solid #7bafd448;border-radius:10px;background:linear-gradient(130deg,#142f4ce8,#10213be8)}
+.buybacks-item{min-width:0;display:flex;flex-direction:column;gap:5px}.buybacks-item strong{font-size:15px;overflow-wrap:anywhere}.buybacks-item span{font-size:11px;color:#96b0cb}.buybacks-amount{font-size:17px;color:#edcd87;font-variant-numeric:tabular-nums;text-align:right}
+.buybacks-check{display:flex;gap:9px;align-items:center;justify-content:flex-end;font-size:13px;cursor:pointer}.buybacks-check input{width:19px;height:19px;accent-color:#78cb9c;cursor:pointer;flex:none}.buybacks-check input:disabled{cursor:wait}.buybacks-row.is-returned{border-color:#68c69844}.buybacks-row.is-returned .buybacks-amount{color:#93d7af}.buybacks-row.is-returned .buybacks-check{color:#a3e5bf}
+.buybacks-empty{margin:0;padding:15px;color:#a3b6ce;background:#10223c88;border:1px dashed #7bafd43d;border-radius:8px;font-size:13px}
+@media(max-width:650px){.buybacks-summary{grid-template-columns:1fr 1fr}.buybacks-primary{grid-column:1/-1}.buybacks-fields{grid-template-columns:1fr}.buybacks-row{grid-template-columns:minmax(0,1fr) auto;gap:10px}.buybacks-check{grid-column:1/-1;justify-content:flex-start}.buybacks-stat{padding:14px}.buybacks-fields .buybacks-add{width:100%}}

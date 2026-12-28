@@ -729,6 +729,13 @@ function buildTabs() {
   inv.textContent = "Inventory";
   inv.addEventListener("click", function () { setTab("inventory"); });
   nav.appendChild(inv);
+  const buybacks = document.createElement("button");
+  buybacks.type = "button";
+  buybacks.dataset.viewBtn = "buybacks";
+  buybacks.setAttribute("role", "tab");
+  buybacks.textContent = "Buybacks";
+  buybacks.addEventListener("click", () => setTab("buybacks"));
+  nav.appendChild(buybacks);
 }
 
 function setCompact(on) {
@@ -739,6 +746,14 @@ function setCompact(on) {
 }
 
 function setTab(tabId) {
+  if (tabId === "buybacks") {
+    currentTab = tabId; setCompact(false);
+    document.querySelectorAll("[data-view-btn]").forEach(b => { const on=b.dataset.viewBtn===tabId; b.className=on?"on":""; b.setAttribute("aria-selected",String(on)); });
+    $("boardTitle").textContent="Buybacks"; $("boardSub").textContent="Track buyback costs until each item is back with VO Hobby.";
+    $("filter").value=""; $("count").textContent=""; $("saved").textContent="";
+    for(const id of ["resetBoard","exportCsv","clearAll","filter"]) { const el=$(id); if(el)el.disabled=true; }
+    renderBuybacks(); return;
+  }
   if(tabId==="sweet16"){
     currentTab=tabId;setCompact(false);
     document.querySelectorAll("[data-view-btn]").forEach(b=>{const on=b.dataset.viewBtn===tabId;b.className=on?"on":"";b.setAttribute("aria-selected",String(on));});
@@ -1667,6 +1682,7 @@ function buildGiveawayWheel() {
 }
 
 function renderBoards() {
+  if(currentTab==="buybacks")return;
   if(currentTab==="sweet16"){if(typeof sweet16Refresh==="function")sweet16Refresh();return;}
   const host = $("boards");
 
@@ -1865,6 +1881,7 @@ function paintBuyerPlate(tile, list) {
 }
 
 function refreshBoards() {
+  if(currentTab==="buybacks")return;
   if(currentTab==="giveaway"){const dashboard=document.querySelector(".giveaway-dashboard");if(dashboard)dashboard.refreshGiveaway();refreshBoardCounts();return;}
   if(currentTab==="sweet16"){if(typeof sweet16Refresh==="function")sweet16Refresh();return;}
   targetsOnTab(currentTab).forEach(function (t) {
@@ -2666,6 +2683,7 @@ function downloadCsv() {
 }
 
 function applyFilter(q) {
+  if(currentTab==="buybacks")return;
   if(currentTab==="giveaway"){const dashboard=document.querySelector(".giveaway-dashboard");return;}
   const needle = (q || "").trim().toLowerCase();
   let shown = 0;
