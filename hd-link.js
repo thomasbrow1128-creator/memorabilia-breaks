@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-titans-v4";
+const HD_REVISION="portrait-s16-claim-v5";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -72,7 +72,7 @@ function snapshot(){
    data.layout="matchups";data.title="SWEET 16 • MATCHUPS";
    data.cards=[...matches.querySelectorAll(".s16-pair")].map(t=>({name:txt(t,"strong"),images:images(t),state:"bonus"}));
   }else {
-   const grid=host.querySelector(".s16-grid");if(!grid)return null;
+   const grid=host.querySelector(".s16-grid");if(!grid||[...grid.querySelectorAll(".s16-reserved")].some(n=>n.textContent.trim()==="Loading…"))return null;
    data.cards=[...grid.querySelectorAll(".s16-tile")].map(t=>({name:txt(t,".s16-owner"),label:t.classList.contains("reserved")?"BONUS POOL":"OPEN",images:images(t),state:t.classList.contains("s16-suppy")?"gold":t.classList.contains("paid")?"taken":t.classList.contains("bonus")?"bonus":t.classList.contains("reserved")?"reserved":"open"}));
   }
  }else {
@@ -361,6 +361,20 @@ function makeWheel(){
  }
  return {region,update,dispose:()=>{animation?.cancel();}};
 }
+/* Celebrate only a genuine open-to-claimed Sweet 16 transition.
+   Initial snapshots, renames, redraws, and bonus/randomization frames stay quiet. */
+function sweet16ClaimTransition(mode,previous,current,motion){
+ if(mode!=="sweet16:"||motion==="still"||!previous||!current||previous.state!=="open"||!["taken","gold"].includes(current.state)||!current.name)return false;
+ const identity=c=>c.images?.[0]?.alt||c.images?.[0]?.src||"";
+ return !!identity(previous)&&identity(previous)===identity(current);
+}
+function celebrateSweet16Claim(card){
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ card.classList.add("hd-claiming");
+ const flare=node("span","hd-claim-flare");flare.setAttribute("aria-hidden","true");card.append(flare);
+ const finish=()=>{card.classList.remove("hd-claiming");flare.remove();};
+ setTimeout(finish,1300);
+}
 function renderFrame(data){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
  if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
@@ -405,7 +419,14 @@ function renderFrame(data){
     cardKeys=cards.map(c=>JSON.stringify(c));for(const c of cards)activeGrid.append(cardView(c,data.board==="divisions"));
     frameHost.replaceChildren(activeGrid);
    }else{
-    for(let n=0;n<cards.length;n++){const key=JSON.stringify(cards[n]);if(key!==cardKeys[n]){activeGrid.children[n].replaceWith(cardView(cards[n],data.board==="divisions"));cardKeys[n]=key;}}
+    for(let n=0;n<cards.length;n++){
+     const key=JSON.stringify(cards[n]);if(key===cardKeys[n])continue;
+     const previous=cardKeys[n]?JSON.parse(cardKeys[n]):null;
+     const next=cardView(cards[n],data.board==="divisions");
+     const claimed=sweet16ClaimTransition(mode,previous,cards[n],data.motion);
+     activeGrid.children[n].replaceWith(next);cardKeys[n]=key;
+     if(claimed)celebrateSweet16Claim(next);
+    }
    }
    lastCards=signature;
   }
