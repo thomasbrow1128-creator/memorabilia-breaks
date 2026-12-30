@@ -481,34 +481,6 @@ body.broadcast-theme.stream-mode .s16-matrix-reveal .s16-reveal-slot small{displ
 .hd-link-dialog input{width:100%;box-sizing:border-box;padding:11px;background:#071425;border:1px solid #709fc8;color:#eaf4ff;border-radius:6px;font-size:13px}
 .hd-link-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.hd-link-actions button,.hd-link-actions a{border:1px solid #7bafd4;background:#174065;color:#fff;border-radius:6px;padding:8px 12px;font:700 13px system-ui;cursor:pointer;text-decoration:none}
 .hd-link-actions button:first-child{background:#e0bc70;color:#102239;border-color:#f5d994}.broadcast-controls .hd-link-active{border-color:#79d7ad;color:#adf4d4}
-</style><style>
-/* Available teams: quiet ambient light, separate from the logo and status dot. */
-@keyframes tks-open-glow-drift {
-  0% { transform:translate3d(-22%,-14%,0); opacity:.55 }
-  50% { opacity:.92 }
-  100% { transform:translate3d(22%,14%,0); opacity:.64 }
-}
-body.broadcast-theme #boards .board[data-board="teams"] .tile[data-target]:not(.taken):not(.suppybox),
-#boards .s16-grid .s16-tile:not(.paid):not(.bonus):not(.reserved):not(.s16-suppy) {
-  isolation:isolate; overflow:hidden;
-}
-body.broadcast-theme #boards .board[data-board="teams"] .tile[data-target]:not(.taken):not(.suppybox)::before,
-#boards .s16-grid .s16-tile:not(.paid):not(.bonus):not(.reserved):not(.s16-suppy)::before {
-  content:""; display:block!important; position:absolute; inset:0; width:auto; height:auto;
-  z-index:-1; pointer-events:none; border-radius:inherit;
-  background:radial-gradient(ellipse at 50% 46%,rgba(112,183,237,.26),rgba(60,129,207,.12) 39%,transparent 72%);
-  animation:tks-open-glow-drift 8s ease-in-out infinite alternate;
-}
-body.broadcast-theme #boards .board[data-board="teams"] .tile[data-target]:nth-child(3n+2):not(.taken):not(.suppybox)::before,
-#boards .s16-grid .s16-tile:nth-child(3n+2):not(.paid):not(.bonus):not(.reserved):not(.s16-suppy)::before { animation-delay:-5s }
-body.broadcast-theme #boards .board[data-board="teams"] .tile[data-target]:nth-child(3n):not(.taken):not(.suppybox)::before,
-#boards .s16-grid .s16-tile:nth-child(3n):not(.paid):not(.bonus):not(.reserved):not(.s16-suppy)::before { animation-delay:-10s }
-body[data-motion="still"] #boards .board[data-board="teams"] .tile[data-target]:not(.taken):not(.suppybox)::before,
-body[data-motion="still"] #boards .s16-grid .s16-tile:not(.paid):not(.bonus):not(.reserved):not(.s16-suppy)::before { animation:none; opacity:.55 }
-@media(prefers-reduced-motion:reduce) {
-  #boards .board[data-board="teams"] .tile[data-target]:not(.taken):not(.suppybox)::before,
-  #boards .s16-grid .s16-tile:not(.paid):not(.bonus):not(.reserved):not(.s16-suppy)::before { animation:none!important; opacity:.55 }
-}
 </style></head>
 <body>
 
@@ -757,7 +729,7 @@ body[data-motion="still"] #boards .s16-grid .s16-tile:not(.paid):not(.bonus):not
 </script>
 <script src="sweet16.js?v=remove-fix-4"></script>
 <script src="broadcast.js?v=stream-hd-2"></script>
-<script src="hd-link.js?v=portrait-s16-claim-v5"></script>
+<script src="hd-link.js?v=portrait-open-glow-v6"></script>
 <script src="top-overlay.js?v=top-recent-hits-centered-v23"></script>
 </body>
 </html>
