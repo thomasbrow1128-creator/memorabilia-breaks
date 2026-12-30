@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-s16-claim-v5";
+const HD_REVISION="portrait-open-glow-v6";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -254,6 +254,7 @@ function cardView(c,division=false){
  if(state==="open"){item.style.setProperty("--hd-team-accent",broadcastAccent(c.images?.[0]));item.style.setProperty("--hd-team-accent2",broadcastAccent(c.images?.[1]||c.images?.[0]));}
  if(!pics.children.length)pics.append(node("strong","hd-fallback",c.target||"?"));
  if(state==="rolling"&&pics.children.length===1)pics.append(node("strong","hd-fallback","?"));
+ if(state==="open"){const light=node("span","hd-open-light");light.setAttribute("aria-hidden","true");item.append(light);}
  item.append(pics);
  if(state==="open"){
   item.setAttribute("aria-label",([...(c.images||[]).map(i=>i.alt).filter(Boolean)].join(" / ")||c.target||"Team")+" — available");
