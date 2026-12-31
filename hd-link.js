@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-single-sweep-v8";
+const HD_REVISION="portrait-claim-pop-v9";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -138,13 +138,24 @@ async function controller(){
 }
 async function viewer(){
  const root=document.getElementById("hd-display"),wait=document.getElementById("hd-wait");
- if(!location.hash&&new URLSearchParams(location.search).get("preview")==="lighting"&&typeof DIVISIONS!=="undefined"){
+ const previewMode=new URLSearchParams(location.search).get("preview");
+ if(!location.hash&&["lighting","claim"].includes(previewMode)&&typeof DIVISIONS!=="undefined"){
   // Read-only visual sample, never joins a shop/channel or writes any data.
   const cards=DIVISIONS.flatMap(d=>d.teams).map((t,n)=>{
    const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
    return {state:n===5||n===14?"taken":"open",name:n===5||n===14?"EXAMPLE":"",target:name,images:[{src:t.abbr==="TEN"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":"logos/"+slug+".png",alt:name}]};
   });
-  wait.hidden=true;root.hidden=false;renderFrame({board:"teams",title:"NFL TEAMS · PREVIEW",count:"30 OPEN • 2 TAKEN",motion:"dynamic",cards,ticker:[]});return;
+  wait.hidden=true;root.hidden=false;
+  const frame={board:"teams",title:"NFL TEAMS · PREVIEW",count:"30 OPEN • 2 TAKEN",motion:"dynamic",cards,ticker:[]};
+  renderFrame(frame);
+  if(previewMode==="claim"){
+   const demo=()=>{renderFrame(frame);setTimeout(()=>{
+    const next=cards.map((c,n)=>n===0||n===1?{...c,state:"taken",name:"@TKS_FAMILY"}:c);
+    renderFrame({...frame,count:"28 OPEN • 4 TAKEN",cards:next});
+   },650);};
+   setTimeout(demo,500);setInterval(demo,6200);
+  }
+  return;
  }
  const params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
  if(!topic||!safeTopic(topic)||!key){wait.textContent="Open TKS Breakz and click HD Broadcast Link to create your display link.";return;}
@@ -156,8 +167,9 @@ async function viewer(){
   try{
    if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verifier,un64(payload.sig),enc.encode(payload.body)))return;
    const p=JSON.parse(payload.body);if(!Number.isFinite(p.time)||p.time<lastTime||Math.abs(Date.now()-p.time)>60000)return;
+   const quiet=!lastReceived||Date.now()-lastReceived>12000;
    lastTime=p.time;lastReceived=Date.now();if(!wait.hidden)wait.hidden=true;if(root.hidden)root.hidden=false;
-   const content=JSON.stringify(p.data);if(content!==lastPayload){lastPayload=content;renderFrame(p.data);}
+   const content=JSON.stringify(p.data);if(content!==lastPayload){lastPayload=content;renderFrame(p.data,quiet);}
   }catch(e){console.warn("HD frame could not render",e);}
  },()=>connection.send("hello",viewportInfo()),s=>{if(!lastReceived)wait.textContent=s==="Connected"?"Waiting for your TKS control window…":s;});
  setInterval(()=>{if(Date.now()-lastReceived>6000)connection.send("hello",viewportInfo());if(lastReceived&&Date.now()-lastReceived>12000){wait.hidden=false;wait.textContent="Reconnecting to TKS Breakz…";} },3000);
@@ -384,7 +396,70 @@ function celebrateSweet16Claim(card){
  const finish=()=>{card.classList.remove("hd-claiming");flare.remove();};
  setTimeout(finish,1300);
 }
-function renderFrame(data){
+/* Board-space claim celebration. Genuine claims only; group rapid claims
+   from the same customer and queue different customers without blocking data. */
+const CLAIM_POP_MS=2200,CLAIM_BATCH_MS=500;
+let claimCollectTimer=0,claimPlayTimer=0,claimPending=new Map(),claimQueue=[],claimStage=null;
+function claimIdentity(c){
+ return String(c?.target||c?.images?.map(i=>i.alt||i.src||"").join("|")||"").trim().toLowerCase();
+}
+function boardClaimTransition(mode,previous,current){
+ if(!["teams:","sweet16:","pairs:","divisions:"].includes(mode)||previous?.state!=="open"||!["taken","gold"].includes(current?.state)||!String(current?.name||"").trim())return false;
+ const id=claimIdentity(previous);return !!id&&id===claimIdentity(current);
+}
+function clearClaimPops(){
+ clearTimeout(claimCollectTimer);clearTimeout(claimPlayTimer);claimCollectTimer=claimPlayTimer=0;
+ claimPending.clear();claimQueue.length=0;claimStage?.remove();claimStage=null;
+}
+function mergeClaimGroup(target,source){
+ target.spots+=source.spots;
+ for(const [key,logo] of source.logos)if(!target.logos.has(key))target.logos.set(key,logo);
+}
+function captureClaim(mode,card){
+ const name=String(card.name||"").trim(),key=name.replace(/^@/,"").toLowerCase();
+ if(!key)return;
+ const found=mode==="divisions:"?divisionTeamImages(card.target):[];
+ const images=found.length?found:(card.images||[]);
+ const group={key,name,spots:1,logos:new Map()};
+ for(const image of images){
+  const ident=String(image.alt||image.src||"").trim().toLowerCase();
+  if(ident&&!group.logos.has(ident))group.logos.set(ident,image);
+ }
+ if(!group.logos.size)group.logos.set(claimIdentity(card),{alt:card.target||"Team",src:""});
+ const pending=claimPending.get(key);
+ if(pending)mergeClaimGroup(pending,group);else claimPending.set(key,group);
+ if(!claimCollectTimer)claimCollectTimer=setTimeout(flushClaimPops,CLAIM_BATCH_MS);
+}
+function flushClaimPops(){
+ claimCollectTimer=0;
+ for(const group of claimPending.values()){
+  const queued=claimQueue.find(c=>c.key===group.key);
+  if(queued)mergeClaimGroup(queued,group);else claimQueue.push(group);
+ }
+ claimPending.clear();showNextClaimPop();
+}
+function showNextClaimPop(){
+ if(claimStage||!claimQueue.length||!frameHost?.isConnected)return;
+ const group=claimQueue.shift(),logos=[...group.logos.values()];
+ const stage=node("div","hd-claim-pop-stage"),panel=node("div","hd-claim-pop-panel");
+ stage.setAttribute("role","status");stage.setAttribute("aria-label",group.name+" claimed "+(logos.length===1?"a team":logos.length+" teams"));
+ const top=node("div","hd-claim-pop-label");const brand=node("img");brand.src="logo.png";brand.alt="";
+ top.append(brand,node("span","",logos.length===1?"TEAM CLAIMED":"TEAMS CLAIMED"));
+ const art=node("div","hd-claim-pop-art");const cols=Math.min(logos.length,8);
+ art.style.setProperty("--claim-cols",String(cols));art.style.setProperty("--claim-rows",String(Math.max(1,Math.ceil(logos.length/cols))));
+ if(logos.length>8)art.classList.add("many-logos");
+ for(const image of logos){
+  const item=node("div","hd-claim-pop-logo");
+  if(image.src){const pic=makeImg(image);pic.addEventListener("error",()=>{pic.remove();item.append(node("span","hd-claim-pop-fallback",image.alt||"Team"));},{once:true});item.append(pic);}
+  else item.append(node("span","hd-claim-pop-fallback",image.alt||"Team"));
+  art.append(item);
+ }
+ const owner=node("strong","hd-claim-pop-user",group.name);
+ if(group.name.length>22)owner.classList.add("long-name");if(group.name.length>36)owner.classList.add("very-long-name");
+ panel.append(top,art,owner);stage.append(panel);frameHost.append(stage);claimStage=stage;
+ claimPlayTimer=setTimeout(()=>{stage.remove();if(claimStage===stage)claimStage=null;claimPlayTimer=0;showNextClaimPop();},CLAIM_POP_MS);
+}
+function renderFrame(data,quiet=false){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
  if(!frameHost){frameHost=document.getElementById("hd-main");scoreTitle=document.getElementById("hd-title");scoreCount=document.getElementById("hd-count");tickerTrack=document.getElementById("hd-track");}
  const display=document.getElementById("hd-display");
@@ -412,6 +487,7 @@ function renderFrame(data){
   }
  }
  const mode=data.board+":"+(data.layout||"");
+ if(mode!==lastMode||quiet)clearClaimPops();
  if(data.board==="giveaway"){
   if(!wheelView||lastMode!==mode){wheelView?.dispose();wheelView=makeWheel();activeGrid=null;cardKeys=[];frameHost.replaceChildren(wheelView.region);}
   wheelView.update(data.wheel,data.people);
@@ -422,19 +498,21 @@ function renderFrame(data){
    const columns=isTeam&&document.body.classList.contains("portrait-mode")?8:data.board==="divisions"?2:4;
    const cards=data.cards.slice(0,32);
    if(!activeGrid||mode!==lastMode||activeGrid.children.length!==cards.length){
-    wheelView?.dispose();wheelView=null;
+    clearClaimPops();wheelView?.dispose();wheelView=null;
     activeGrid=node("div","hd-grid "+(isTeam?"team-grid":data.board==="divisions"?"division-grid":"pair-grid"));
     activeGrid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";activeGrid.style.gridTemplateRows="repeat("+Math.max(1,Math.ceil(cards.length/columns))+",minmax(0,1fr))";
     cardKeys=cards.map(c=>JSON.stringify(c));for(const c of cards)activeGrid.append(cardView(c,data.board==="divisions"));
     frameHost.replaceChildren(activeGrid);
    }else{
+    if(cards.every(c=>c.state==="open"))clearClaimPops();
     for(let n=0;n<cards.length;n++){
      const key=JSON.stringify(cards[n]);if(key===cardKeys[n])continue;
      const previous=cardKeys[n]?JSON.parse(cardKeys[n]):null;
      const next=cardView(cards[n],data.board==="divisions");
      const claimed=sweet16ClaimTransition(mode,previous,cards[n],data.motion);
      activeGrid.children[n].replaceWith(next);cardKeys[n]=key;
-     if(claimed)celebrateSweet16Claim(next);
+     if(claimed&&!quiet)celebrateSweet16Claim(next);
+     if(!quiet&&boardClaimTransition(mode,previous,cards[n]))captureClaim(mode,cards[n]);
     }
    }
    lastCards=signature;
