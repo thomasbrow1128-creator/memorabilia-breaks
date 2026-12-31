@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • Mobile HD Broadcast</title><!-- Overlay release: portrait-sync-sweep-v7; synchronized diagonal sweep --><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • Mobile HD Broadcast</title><!-- Overlay release: portrait-single-sweep-v8; single synchronized diagonal sweep --><style>
 *{box-sizing:border-box}html,body{height:100%;width:100%;margin:0;overflow:hidden;background:#081426;font-family:Inter,Arial,system-ui,sans-serif;color:#f4f8ff}
 body{display:grid;place-items:center}
 #hd-display{position:relative;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);display:grid;grid-template-rows:7% minmax(0,1fr) 6%;gap:.6%;padding:.7%;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#214b77,#0a1930 72%);container-type:size}
@@ -395,41 +395,39 @@ body.portrait-mode[data-motion="vivid"] #hd-display .hd-board-cloud{opacity:.61}
 @keyframes hd-claim-light{0%,58%{background:#ffe39f;box-shadow:0 0 .75cqw #fdd4799e}100%{box-shadow:none}}
 @media(prefers-reduced-motion:reduce){#hd-display .hd-card.hd-claiming,#hd-display .hd-card.hd-claiming .hd-logos,#hd-display .hd-card.hd-claiming::before,#hd-display .hd-card.hd-claiming::after,#hd-display .hd-card.hd-claiming .hd-claim-flare,#hd-display .hd-card.hd-claiming .hd-claim-flare::before{animation:none!important}}
 
-/* A continuous diagonal reflection in every open tile and the logo panel.
-   Repeating bands guarantee there is always light moving through the scene. */
+/* One shared diagonal reflection, then a quiet gap before the next pass. */
 @keyframes hd-scene-light-sweep {
- from { transform:translate3d(0,0,0) skewX(-35deg) }
- to { transform:translate3d(var(--hd-sweep-period,72vw),0,0) skewX(-35deg) }
+ 0% { transform:translate3d(0,0,0) skewX(-35deg) }
+ 85%,100% { transform:translate3d(var(--hd-sweep-travel,150vw),0,0) skewX(-35deg) }
 }
 #hd-display .hd-open-light { display:none }
 #hd-display:is([data-board="teams"],[data-board="sweet16"]) .team-grid .hd-card.open { isolation:isolate }
 #hd-display:is([data-board="teams"],[data-board="sweet16"]) .team-grid .hd-card.open .hd-open-light {
  display:block; position:absolute; inset:0; overflow:hidden; border-radius:inherit; pointer-events:none; z-index:0;
- background:linear-gradient(145deg,#4a96d917,#1c497911 50%,transparent 90%);
+ background:linear-gradient(145deg,#4a96d912,#1c49790b 50%,transparent 90%);
 }
 #hd-display:is([data-board="teams"],[data-board="sweet16"]) .team-grid .hd-card.open .hd-logos { position:relative; z-index:1 }
 #hd-display:is([data-board="teams"],[data-board="sweet16"]) .team-grid .hd-card.open::after { z-index:2 }
 .hd-chat-sweep { inset:0; overflow:hidden; background:none; animation:none; transform:none; will-change:auto }
-#hd-display .hd-open-light::before,.hd-chat-sweep::before {
+#hd-display .hd-open-light.hd-sweep-ready::before,.hd-chat-sweep.hd-sweep-ready::before {
  content:""; position:absolute; top:0; bottom:0; left:var(--hd-sweep-left,-200vw);
- width:var(--hd-sweep-width,0px); pointer-events:none;
- background-image:linear-gradient(90deg,transparent 0%,#4d9cff08 9%,#75bfff45 21%,#94d9ff94 32%,#d5eeffc2 43%,#d3ebffa3 49%,#e9c78c54 59%,#6faeff36 71%,#4d9cff0c 84%,transparent 100%);
- background-size:var(--hd-sweep-period,72vw) 100%; background-repeat:repeat-x;
- animation:hd-scene-light-sweep 15s linear infinite;
+ width:var(--hd-sweep-band,35vw); pointer-events:none;
+ background:linear-gradient(90deg,transparent 0%,#4d9cff06 9%,#75bfff30 21%,#94d9ff70 32%,#d5eeff96 43%,#d3ebff80 49%,#e9c78c3d 59%,#6faeff25 71%,#4d9cff08 84%,transparent 100%);
+ animation:hd-scene-light-sweep 18s linear infinite;
  animation-delay:var(--hd-sweep-delay,0ms);
 }
-.hd-chat-sweep::before { opacity:.56 }
+.hd-chat-sweep.hd-sweep-ready::before { opacity:.48 }
 @media(prefers-reduced-motion:reduce) {
- #hd-display .hd-open-light::before,.hd-chat-sweep::before { animation:none!important; display:none }
- #hd-display .hd-card.open .hd-open-light { background:radial-gradient(ellipse at 50% 50%,#7bafd43b,transparent 70%) }
+ #hd-display .hd-open-light.hd-sweep-ready::before,.hd-chat-sweep.hd-sweep-ready::before { animation:none!important; display:none }
+ #hd-display .hd-card.open .hd-open-light { background:radial-gradient(ellipse at 50% 50%,#7bafd425,transparent 70%) }
 }
-</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><div class="hd-board-backdrop" aria-hidden="true"><div class="hd-board-cloud"></div><div class="hd-board-orbit"></div><div class="hd-board-orbit gold"></div><div class="hd-board-dust"></div></div><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-cloud"></div><div class="hd-chat-center"><div class="hd-chat-ring"></div><div class="hd-chat-ring gold"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div></div><div class="hd-chat-sweep"></div><div class="hd-chat-dust"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="hd-link.js?v=portrait-sync-sweep-v7"></script><script>
+</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><div class="hd-board-backdrop" aria-hidden="true"><div class="hd-board-cloud"></div><div class="hd-board-orbit"></div><div class="hd-board-orbit gold"></div><div class="hd-board-dust"></div></div><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-cloud"></div><div class="hd-chat-center"><div class="hd-chat-ring"></div><div class="hd-chat-ring gold"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div></div><div class="hd-chat-sweep"></div><div class="hd-chat-dust"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="hd-link.js?v=portrait-single-sweep-v8"></script><script>
 /* Measure only on layout/card changes, never per animation frame. Each
    clipped strip follows the same global diagonal line and time origin. */
 (function(){
  const scene=document.getElementById("hd-scene"),display=document.getElementById("hd-display"),main=document.getElementById("hd-main"),chat=document.querySelector(".hd-chat-sweep");
- const period=15000,slope=Math.tan(35*Math.PI/180),clockOrigin=performance.now();
- const synced=new WeakSet();let pending=0;
+ const period=18000,slope=Math.tan(35*Math.PI/180);
+ const synced=new WeakSet();let pending=0,clockOrigin=null;
  function sync(){
   pending=0;
   const panel=display.getBoundingClientRect(),sceneRect=scene.getBoundingClientRect();
@@ -437,24 +435,27 @@ body.portrait-mode[data-motion="vivid"] #hd-display .hd-board-cloud{opacity:.61}
   if(!width||!panel.height)return;
   const top=panel.top,left=sceneRect.width?sceneRect.left:panel.left;
   const chatRect=chat.getBoundingClientRect();
-  const repeat=width*.72;
+  const band=width*.36,bottom=Math.max(panel.bottom,chatRect.height?chatRect.bottom:panel.bottom);
+  const travel=width+slope*(bottom-top)+band+2;
   const spots=[...main.querySelectorAll(".team-grid .hd-card.open .hd-open-light")];
   if(chatRect.height)spots.push(chat);
-  const phase=(performance.now()-clockOrigin)%period;
+  const now=performance.now();if(clockOrigin===null)clockOrigin=now;
+  const phase=(now-clockOrigin)%period;
   for(const spot of spots){
    const rect=spot.getBoundingClientRect();
    if(!rect.width||!rect.height)continue;
    const centerY=rect.top+rect.height/2-top;
    // skewX(-35deg) makes the stripe a continuous diagonal across regions.
-   const offset=rect.left-left+slope*centerY;
-   const modulo=((offset%repeat)+repeat)%repeat;
-   // An integer number of repeated bands keeps a seamless loop, with
-   // enough extra coverage for the skewed edges throughout the sweep.
-   const start=-2*repeat-modulo;
+   // The single band starts fully outside the scene and ends fully offscreen.
+   // At 85% of the cycle it parks for 2.7 seconds; the reset is invisible.
+   const start=left-rect.left-slope*centerY-band-1;
    spot.style.setProperty("--hd-sweep-left",start+"px");
-   spot.style.setProperty("--hd-sweep-period",repeat+"px");
-   spot.style.setProperty("--hd-sweep-width",(rect.width+4*repeat+slope*rect.height)+"px");
-   if(!synced.has(spot)){spot.style.setProperty("--hd-sweep-delay",(-phase)+"ms");synced.add(spot);}
+   spot.style.setProperty("--hd-sweep-band",band+"px");
+   spot.style.setProperty("--hd-sweep-travel",travel+"px");
+   if(!synced.has(spot)){
+    spot.style.setProperty("--hd-sweep-delay",(-phase)+"ms");
+    spot.classList.add("hd-sweep-ready");synced.add(spot);
+   }
   }
  }
  function schedule(){if(!pending)pending=requestAnimationFrame(sync);}
