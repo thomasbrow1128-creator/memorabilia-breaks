@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • Mobile HD Broadcast</title><!-- Overlay release: portrait-claim-pop-v9; single synchronized diagonal sweep --><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>TKS Breakz • Mobile HD Broadcast</title><!-- Overlay release: portrait-claim-focus-v10; single synchronized diagonal sweep --><style>
 *{box-sizing:border-box}html,body{height:100%;width:100%;margin:0;overflow:hidden;background:#081426;font-family:Inter,Arial,system-ui,sans-serif;color:#f4f8ff}
 body{display:grid;place-items:center}
 #hd-display{position:relative;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);display:grid;grid-template-rows:7% minmax(0,1fr) 6%;gap:.6%;padding:.7%;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#214b77,#0a1930 72%);container-type:size}
@@ -421,45 +421,74 @@ body.portrait-mode[data-motion="vivid"] #hd-display .hd-board-cloud{opacity:.61}
  #hd-display .hd-open-light.hd-sweep-ready::before,.hd-chat-sweep.hd-sweep-ready::before { animation:none!important; display:none }
  #hd-display .hd-card.open .hd-open-light { background:radial-gradient(ellipse at 50% 50%,#7bafd425,transparent 70%) }
 }
-/* Stream-only customer claim celebration. The camera, header and ticker
-   stay in their original places; the temporary card lives in hd-main. */
+/* Focus reveal: a floating team mark, never a boxed notification. 
+   Fade only the board grid so the original TKS backdrop shines through. */
+#hd-main.hd-claim-focus > .hd-grid {
+ animation:hd-claim-board-dim 2.6s ease-in-out both;
+ will-change:opacity;
+}
+@keyframes hd-claim-board-dim {
+ 0%{opacity:1} 12%,82%{opacity:.055} 100%{opacity:1}
+}
 .hd-claim-pop-stage {
  position:absolute;inset:0;display:grid;place-items:center;z-index:12;pointer-events:none;
- background:radial-gradient(ellipse at center,#07102050,transparent 79%);
- animation:hd-pop-stage 2.2s ease both;
+ background:radial-gradient(ellipse at 50% 50%,#071a2b55 0%,#0b19253b 38%,transparent 79%);
+ animation:hd-pop-stage 2.6s ease both;
 }
 .hd-claim-pop-panel {
- position:relative;isolation:isolate;overflow:hidden;width:79%;height:84%;min-width:0;min-height:0;
+ position:relative;isolation:isolate;width:96%;height:97%;min-width:0;min-height:0;
  display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:center;
- gap:.7cqw;padding:1.2cqw 2cqw 1.5cqw;border:1px solid #92bce7a0;border-radius:1.3cqw;
- background:radial-gradient(ellipse at 50% 18%,#274b70,#112941 49%,#081528 100%);
- box-shadow:0 .7cqw 3cqw #0008,inset 0 1px 0 #d3e9ff50,inset 0 -1px 0 #e3c47f9c;
- animation:hd-pop-panel 2.2s cubic-bezier(.23,.74,.24,1) both;
+ gap:.55cqw;padding:1.2cqw 2cqw 1.6cqw;
+ background:transparent;border:0;border-radius:0;box-shadow:none;
+ animation:hd-pop-panel 2.6s cubic-bezier(.22,.72,.22,1) both;
+ will-change:transform,opacity;
 }
 .hd-claim-pop-panel::before {
- content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
- background:linear-gradient(133deg,transparent 19%,#80baff15 20%,transparent 48%,#e6c27c19 49%,transparent 71%),
- radial-gradient(ellipse at 50% 60%,#6eb4ff23,transparent 67%);
+ content:"";position:absolute;inset:6% 8%;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse at 50% 45%,#8bc7ff32 0%,#387dbb1c 32%,transparent 70%);
 }
-.hd-claim-pop-panel::after {
- content:"";position:absolute;height:1px;bottom:0;left:10%;right:10%;
- background:linear-gradient(90deg,transparent,#edcf90,#7ec6ff,transparent);pointer-events:none;
+.hd-claim-pop-label {
+ color:#f1d599;font-size:2.1cqw;font-weight:800;letter-spacing:.19em;line-height:1.2;
+ text-shadow:0 1px 3px #040d1e;
 }
-.hd-claim-pop-label {display:flex;align-items:center;justify-content:center;gap:.65cqw;white-space:nowrap;color:#e9c985;font-size:2.05cqw;font-weight:850;letter-spacing:.14em;line-height:1.15}
-.hd-claim-pop-label img {width:2.9cqw;height:2.9cqw;object-fit:contain}
-.hd-claim-pop-art {min-height:0;height:100%;width:min(100%,calc(var(--claim-cols) * 20cqw));display:grid;grid-template-columns:repeat(var(--claim-cols),minmax(0,1fr));grid-template-rows:repeat(var(--claim-rows),minmax(0,1fr));align-items:center;justify-items:center;gap:.85cqw}
-.hd-claim-pop-art.many-logos {width:100%;gap:.3cqw}
-.hd-claim-pop-logo {width:100%;height:100%;min-width:0;min-height:0;display:grid;place-items:center;overflow:hidden}
-.hd-claim-pop-logo img {width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 .15cqw .45cqw #0008);image-rendering:auto}
+.hd-claim-pop-art {
+ min-height:0;height:100%;width:min(100%,calc(var(--claim-cols) * 33cqw));
+ display:grid;grid-template-columns:repeat(var(--claim-cols),minmax(0,1fr));
+ grid-template-rows:repeat(var(--claim-rows),minmax(0,1fr));align-items:center;justify-items:center;gap:1.5cqw;
+}
+.hd-claim-pop-art.many-logos {width:100%;gap:.4cqw}
+.hd-claim-pop-logo {width:100%;height:100%;min-width:0;min-height:0;display:grid;place-items:center}
+.hd-claim-pop-logo img {
+ width:100%;height:100%;min-height:0;object-fit:contain;
+ filter:drop-shadow(0 .4cqw .55cqw #020918aa) drop-shadow(0 0 .9cqw #88b9eb55);
+ image-rendering:auto;
+}
 .hd-claim-pop-fallback {font-size:2cqw;text-align:center;color:#cfdef1;overflow-wrap:anywhere}
-.hd-claim-pop-user {display:block;width:100%;min-width:0;text-align:center;font-family:Inter,Arial,system-ui,sans-serif;font-size:5.15cqw;font-weight:850;letter-spacing:-.015em;color:#f5faff;text-shadow:0 1px 2px #07101b;line-height:1.07;overflow-wrap:anywhere;max-height:2.16em;overflow:hidden;animation:hd-pop-user 2.2s ease both}
-.hd-claim-pop-user.long-name{font-size:4.15cqw}.hd-claim-pop-user.very-long-name{font-size:3.3cqw}
-@keyframes hd-pop-stage {0%{opacity:0}13%,85%{opacity:1}100%{opacity:0}}
-@keyframes hd-pop-panel {0%{opacity:0;transform:translate3d(0,1.1cqw,0) scale(.94)}15%,84%{opacity:1;transform:translate3d(0,0,0) scale(1)}100%{opacity:0;transform:translate3d(0,-.5cqw,0) scale(.985)}}
-@keyframes hd-pop-user {0%,5%{opacity:0;transform:translateY(.6cqw)}18%,88%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-.2cqw)}}
-@media(prefers-reduced-motion:reduce){.hd-claim-pop-stage,.hd-claim-pop-panel,.hd-claim-pop-user{animation:none!important}}
-
-</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><div class="hd-board-backdrop" aria-hidden="true"><div class="hd-board-cloud"></div><div class="hd-board-orbit"></div><div class="hd-board-orbit gold"></div><div class="hd-board-dust"></div></div><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-cloud"></div><div class="hd-chat-center"><div class="hd-chat-ring"></div><div class="hd-chat-ring gold"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div></div><div class="hd-chat-sweep"></div><div class="hd-chat-dust"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="hd-link.js?v=portrait-claim-pop-v9"></script><script>
+.hd-claim-pop-user {
+ display:block;width:100%;min-width:0;text-align:center;font-family:Inter,Arial,system-ui,sans-serif;
+ font-size:6cqw;font-weight:850;letter-spacing:-.02em;color:#f5faff;
+ text-shadow:0 .2cqw .4cqw #050d1b,0 0 .9cqw #538ec65c;
+ line-height:1.08;overflow-wrap:anywhere;max-height:2.16em;overflow:hidden;
+ animation:hd-pop-user 2.6s ease both;
+}
+.hd-claim-pop-user.long-name{font-size:4.6cqw}.hd-claim-pop-user.very-long-name{font-size:3.6cqw}
+@keyframes hd-pop-stage {0%{opacity:0}14%,81%{opacity:1}100%{opacity:0}}
+@keyframes hd-pop-panel {
+ 0%,4%{opacity:0;transform:translate3d(0,1.3cqw,0) scale(.88)}
+ 18%,79%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+ 100%{opacity:0;transform:translate3d(0,-.5cqw,0) scale(.98)}
+}
+@keyframes hd-pop-user {
+ 0%,7%{opacity:0;transform:translateY(.8cqw)}
+ 21%,82%{opacity:1;transform:translateY(0)}
+ 100%{opacity:0;transform:translateY(-.2cqw)}
+}
+@media(prefers-reduced-motion:reduce){
+ #hd-main.hd-claim-focus > .hd-grid{animation:none!important;opacity:.055}
+ .hd-claim-pop-stage,.hd-claim-pop-panel,.hd-claim-pop-user{animation:none!important}
+}
+ 
+</style></head><body data-motion="subtle"><script>(function(){if(new URLSearchParams(location.search).get("layout")==="portrait"){document.documentElement.classList.add("portrait-mode");document.body.classList.add("portrait-mode");}})();</script><div id="hd-scene"><div id="hd-wait">Connecting to TKS Breakz…</div><main id="hd-display" hidden><div class="hd-board-backdrop" aria-hidden="true"><div class="hd-board-cloud"></div><div class="hd-board-orbit"></div><div class="hd-board-orbit gold"></div><div class="hd-board-dust"></div></div><header id="hd-score"><div class="hd-brand"><img src="logo.png" alt="TKS Breakz"><strong id="hd-title"></strong></div><strong id="hd-count"></strong></header><section id="hd-main"></section><footer id="hd-ticker"><div class="hd-family"><img src="logo.png" alt="">THE FAMILY</div><div class="hd-ticker-window"><div id="hd-track"></div></div></footer></main><section id="hd-chat-brand" aria-label="TKS Breakz chat background"><div class="hd-chat-cloud"></div><div class="hd-chat-center"><div class="hd-chat-ring"></div><div class="hd-chat-ring gold"></div><div class="hd-chat-logo"><img src="logo.png" alt="TKS Breakz"></div></div><div class="hd-chat-sweep"></div><div class="hd-chat-dust"></div><div class="hd-chat-bottomline"></div></section></div><script src="sb-client.js?v=28"></script><script src="teams.js?v=28"></script><script src="hd-link.js?v=portrait-claim-focus-v10"></script><script>
 /* Measure only on layout/card changes, never per animation frame. Each
    clipped strip follows the same global diagonal line and time origin. */
 (function(){

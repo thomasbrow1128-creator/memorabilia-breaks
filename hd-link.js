@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-claim-pop-v9";
+const HD_REVISION="portrait-claim-focus-v10";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -146,14 +146,14 @@ async function viewer(){
    return {state:n===5||n===14?"taken":"open",name:n===5||n===14?"EXAMPLE":"",target:name,images:[{src:t.abbr==="TEN"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":"logos/"+slug+".png",alt:name}]};
   });
   wait.hidden=true;root.hidden=false;
-  const frame={board:"teams",title:"NFL TEAMS · PREVIEW",count:"30 OPEN • 2 TAKEN",motion:"dynamic",cards,ticker:[]};
+  const frame={board:previewMode==="claim"?"sweet16":"teams",title:previewMode==="claim"?"SWEET 16 · PREVIEW":"NFL TEAMS · PREVIEW",count:previewMode==="claim"?"2 / 16 paid • 14 spots left":"30 OPEN • 2 TAKEN",motion:"dynamic",cards,ticker:[]};
   renderFrame(frame);
   if(previewMode==="claim"){
    const demo=()=>{renderFrame(frame);setTimeout(()=>{
     const next=cards.map((c,n)=>n===0||n===1?{...c,state:"taken",name:"@TKS_FAMILY"}:c);
-    renderFrame({...frame,count:"28 OPEN • 4 TAKEN",cards:next});
+    renderFrame({...frame,count:"4 / 16 paid • 12 spots left",cards:next});
    },650);};
-   setTimeout(demo,500);setInterval(demo,6200);
+   setTimeout(demo,500);setInterval(demo,8200);
   }
   return;
  }
@@ -398,8 +398,17 @@ function celebrateSweet16Claim(card){
 }
 /* Board-space claim celebration. Genuine claims only; group rapid claims
    from the same customer and queue different customers without blocking data. */
-const CLAIM_POP_MS=2200,CLAIM_BATCH_MS=500;
+const CLAIM_POP_MS=2600,CLAIM_BATCH_MS=350,CLAIM_TILE_MS=1350;
 let claimCollectTimer=0,claimPlayTimer=0,claimPending=new Map(),claimQueue=[],claimStage=null;
+const claimDeferred=new Map();
+function revealClaimTile(reveal,animate=false){
+ if(claimDeferred.get(reveal.index)!==reveal)return false;
+ claimDeferred.delete(reveal.index);
+ if(activeGrid!==reveal.grid||cardKeys[reveal.index]!==reveal.key||!activeGrid.children[reveal.index])return false;
+ activeGrid.children[reveal.index].replaceWith(reveal.tile);
+ if(animate&&reveal.local)celebrateSweet16Claim(reveal.tile);
+ return animate&&reveal.local;
+}
 function claimIdentity(c){
  return String(c?.target||c?.images?.map(i=>i.alt||i.src||"").join("|")||"").trim().toLowerCase();
 }
@@ -410,17 +419,19 @@ function boardClaimTransition(mode,previous,current){
 function clearClaimPops(){
  clearTimeout(claimCollectTimer);clearTimeout(claimPlayTimer);claimCollectTimer=claimPlayTimer=0;
  claimPending.clear();claimQueue.length=0;claimStage?.remove();claimStage=null;
+ frameHost?.classList.remove("hd-claim-focus");
+ for(const reveal of claimDeferred.values())revealClaimTile(reveal);
 }
 function mergeClaimGroup(target,source){
- target.spots+=source.spots;
+ target.spots+=source.spots;target.reveals.push(...source.reveals);
  for(const [key,logo] of source.logos)if(!target.logos.has(key))target.logos.set(key,logo);
 }
-function captureClaim(mode,card){
+function captureClaim(mode,card,reveal){
  const name=String(card.name||"").trim(),key=name.replace(/^@/,"").toLowerCase();
- if(!key)return;
+ if(!key)return false;
  const found=mode==="divisions:"?divisionTeamImages(card.target):[];
  const images=found.length?found:(card.images||[]);
- const group={key,name,spots:1,logos:new Map()};
+ const group={key,name,spots:1,logos:new Map(),reveals:[reveal]};
  for(const image of images){
   const ident=String(image.alt||image.src||"").trim().toLowerCase();
   if(ident&&!group.logos.has(ident))group.logos.set(ident,image);
@@ -429,6 +440,7 @@ function captureClaim(mode,card){
  const pending=claimPending.get(key);
  if(pending)mergeClaimGroup(pending,group);else claimPending.set(key,group);
  if(!claimCollectTimer)claimCollectTimer=setTimeout(flushClaimPops,CLAIM_BATCH_MS);
+ return true;
 }
 function flushClaimPops(){
  claimCollectTimer=0;
@@ -439,12 +451,13 @@ function flushClaimPops(){
  claimPending.clear();showNextClaimPop();
 }
 function showNextClaimPop(){
- if(claimStage||!claimQueue.length||!frameHost?.isConnected)return;
+ if(claimStage||claimPlayTimer||!claimQueue.length||!frameHost?.isConnected)return;
  const group=claimQueue.shift(),logos=[...group.logos.values()];
+ // If all of this group's cards were reset or edited while queued, discard it.
+ if(!group.reveals.some(r=>claimDeferred.get(r.index)===r)){showNextClaimPop();return;}
  const stage=node("div","hd-claim-pop-stage"),panel=node("div","hd-claim-pop-panel");
  stage.setAttribute("role","status");stage.setAttribute("aria-label",group.name+" claimed "+(logos.length===1?"a team":logos.length+" teams"));
- const top=node("div","hd-claim-pop-label");const brand=node("img");brand.src="logo.png";brand.alt="";
- top.append(brand,node("span","",logos.length===1?"TEAM CLAIMED":"TEAMS CLAIMED"));
+ const top=node("div","hd-claim-pop-label",logos.length===1?"TEAM CLAIMED":"TEAMS CLAIMED");
  const art=node("div","hd-claim-pop-art");const cols=Math.min(logos.length,8);
  art.style.setProperty("--claim-cols",String(cols));art.style.setProperty("--claim-rows",String(Math.max(1,Math.ceil(logos.length/cols))));
  if(logos.length>8)art.classList.add("many-logos");
@@ -457,7 +470,15 @@ function showNextClaimPop(){
  const owner=node("strong","hd-claim-pop-user",group.name);
  if(group.name.length>22)owner.classList.add("long-name");if(group.name.length>36)owner.classList.add("very-long-name");
  panel.append(top,art,owner);stage.append(panel);frameHost.append(stage);claimStage=stage;
- claimPlayTimer=setTimeout(()=>{stage.remove();if(claimStage===stage)claimStage=null;claimPlayTimer=0;showNextClaimPop();},CLAIM_POP_MS);
+ frameHost.classList.add("hd-claim-focus");
+ claimPlayTimer=setTimeout(()=>{
+  stage.remove();if(claimStage===stage)claimStage=null;
+  frameHost.classList.remove("hd-claim-focus");
+  let local=false;
+  for(const reveal of group.reveals)if(revealClaimTile(reveal,true))local=true;
+  // Give the team square its own full reveal before dimming the board again.
+  claimPlayTimer=setTimeout(()=>{claimPlayTimer=0;showNextClaimPop();},local?CLAIM_TILE_MS:150);
+ },CLAIM_POP_MS);
 }
 function renderFrame(data,quiet=false){
  if(!data||!["teams","pairs","divisions","sweet16","giveaway"].includes(data.board))return;
@@ -510,9 +531,16 @@ function renderFrame(data,quiet=false){
      const previous=cardKeys[n]?JSON.parse(cardKeys[n]):null;
      const next=cardView(cards[n],data.board==="divisions");
      const claimed=sweet16ClaimTransition(mode,previous,cards[n],data.motion);
-     activeGrid.children[n].replaceWith(next);cardKeys[n]=key;
-     if(claimed&&!quiet)celebrateSweet16Claim(next);
-     if(!quiet&&boardClaimTransition(mode,previous,cards[n]))captureClaim(mode,cards[n]);
+     // Keep the old square visible during collection and the main reveal.
+     // The authoritative card key still updates immediately.
+     claimDeferred.delete(n);cardKeys[n]=key;
+     if(!quiet&&boardClaimTransition(mode,previous,cards[n])){
+      const reveal={index:n,key,tile:next,grid:activeGrid,local:claimed};
+      claimDeferred.set(n,reveal);
+      if(captureClaim(mode,cards[n],reveal))continue;
+      claimDeferred.delete(n);
+     }
+     activeGrid.children[n].replaceWith(next);
     }
    }
    lastCards=signature;
