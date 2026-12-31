@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const enc=new TextEncoder(),dec=new TextDecoder();
-const HD_REVISION="portrait-open-glow-v6";
+const HD_REVISION="portrait-sync-sweep-v7";
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=str=>Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),c=>c.charCodeAt(0));
 const safeTopic=t=>/^[a-f0-9-]{36}$/.test(t);
@@ -138,6 +138,14 @@ async function controller(){
 }
 async function viewer(){
  const root=document.getElementById("hd-display"),wait=document.getElementById("hd-wait");
+ if(!location.hash&&new URLSearchParams(location.search).get("preview")==="lighting"&&typeof DIVISIONS!=="undefined"){
+  // Read-only visual sample, never joins a shop/channel or writes any data.
+  const cards=DIVISIONS.flatMap(d=>d.teams).map((t,n)=>{
+   const name=t.city+" "+t.name,slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+   return {state:n===5||n===14?"taken":"open",name:n===5||n===14?"EXAMPLE":"",target:name,images:[{src:t.abbr==="TEN"?"https://a.espncdn.com/i/teamlogos/nfl/500/ten.png":"logos/"+slug+".png",alt:name}]};
+  });
+  wait.hidden=true;root.hidden=false;renderFrame({board:"teams",title:"NFL TEAMS · PREVIEW",count:"30 OPEN • 2 TAKEN",motion:"dynamic",cards,ticker:[]});return;
+ }
  const params=new URLSearchParams(location.hash.slice(1)),topic=params.get("channel"),key=params.get("key");
  if(!topic||!safeTopic(topic)||!key){wait.textContent="Open TKS Breakz and click HD Broadcast Link to create your display link.";return;}
  let verifier;try{verifier=await crypto.subtle.importKey("jwk",JSON.parse(dec.decode(un64(key))),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);}catch{wait.textContent="Invalid broadcast link.";return;}
